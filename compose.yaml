@@ -1,0 +1,20 @@
+# Runs on the droplet next to the existing Gridiron/Traefik stack in ~/hosting.
+services:
+  fixit:
+    build: .
+    env_file: .env
+    volumes:
+      - fixit-data:/srv/data
+    networks: [hosting_default]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.fixit.rule=Host(`fixit.mohammedhammoudeh.duckdns.org`)
+      - traefik.http.routers.fixit.entrypoints=websecure
+      - traefik.http.routers.fixit.tls.certresolver=le
+      - traefik.http.services.fixit.loadbalancer.server.port=8000
+    restart: unless-stopped
+volumes:
+  fixit-data:
+networks:
+  hosting_default:
+    external: true
