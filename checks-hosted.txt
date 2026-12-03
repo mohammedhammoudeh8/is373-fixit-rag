@@ -1,0 +1,51 @@
+=== [HOSTED] Fix-It Desk checks · 2026-12-03T15:11Z
+version: 5b8f616 (Checked release)
+model: gemini-3.5-flash-lite
+
+--- 1. Data survives a restart
+before (chunks sources): 20 5 imported_at 2026-12-01T17:11:09+00:00
+after restart (chunks sources): 20 5 imported_at 2026-12-01T17:11:09+00:00
+  (container only imports when the DB is empty, so an unchanged imported_at means the data came from the volume)
+volume: fixit_fixit-data
+
+--- 2. Supported question
+Q: "The printer says offline and nothing prints"
+  passages: [('FD-PRINT-01#symptoms', 0.607), ('FD-PRINT-01#steps', 0.432), ('FD-PRINT-01#when-to-contact-it', 0.327)]
+  model: gemini-3.5-flash-lite
+  answer: Here are the steps to fix your printer:  1. Turn the printer off, wait 30 seconds, and turn it back on. 2. On your computer, open Settings, then Bluetooth and devices, then Printers and scanners. Select the printer and choose "Open print queue." 3. Cancel all stuck documents in the queue, then try printing one page again. 4. Make sure the printer and your computer are on the same network. A printer that dropped off Wi-Fi will show as offline. 5. Remove the printer and add it again if it still shows offline.  [FD-PRINT-01#steps]
+  citations in answer: ['FD-PRINT-01#steps']
+  every citation was a retrieved passage: True
+
+--- 3. Question the sources can't fully answer
+Q: "My printer is offline and also out of toner, how do I order a new cartridge?"
+  passages: [('FD-PRINT-01#when-to-contact-it', 0.529), ('FD-PRINT-01#symptoms', 0.291), ('FD-PRINT-01#steps', 0.28)]
+  model: gemini-3.5-flash-lite
+  answer: Contact IT if it needs a new toner cartridge or part ordered [FD-PRINT-01#when-to-contact-it].
+  citations in answer: ['FD-PRINT-01#when-to-contact-it']
+  every citation was a retrieved passage: True
+
+Q: "What is the guest Wi-Fi password?"
+  passages: [('FD-WIFI-01#try-this-first', 0.365), ('FD-WIFI-01#symptoms', 0.357), ('FD-PASS-01#symptoms', 0.275)]
+  model: gemini-3.5-flash-lite
+  answer: I don't have a guide for that. Please contact IT for assistance.
+  citations in answer: []
+  every citation was a retrieved passage: True
+
+--- 4. Repeat import (trusted server command) twice
+import 1 (chunks sources): 20 5 imported_at 2026-12-03T15:11:26+00:00
+import 2 (chunks sources): 20 5 imported_at 2026-12-03T15:11:27+00:00
+
+--- 5. Permissions over the public URL
+  POST   /import      -> 404
+  POST   /api/import  -> 404
+  POST   /sources     -> 405
+  PUT    /import      -> 404
+  PUT    /api/import  -> 404
+  PUT    /sources     -> 405
+  DELETE /import      -> 404
+  DELETE /api/import  -> 404
+  DELETE /sources     -> 405
+  GET    /.env                -> 404
+  GET    /data/fixit.sqlite3  -> 404
+  import is only runnable via SSH (key-only, non-root user) + docker on the server
+=== done
