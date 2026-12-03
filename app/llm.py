@@ -19,7 +19,7 @@ SYSTEM = (
 
 def generate(question: str, passages: list[dict]) -> dict:
     key = os.environ.get("LLM_API_KEY")
-    model = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")
     base = os.environ.get("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
     if not key:
         return {"answer": None, "model": None, "error": "LLM_API_KEY not set on the server"}

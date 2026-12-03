@@ -6,4 +6,4 @@ COPY app ./app
 COPY guides ./guides
 ENV APP_DB=/srv/data/fixit.sqlite3
 EXPOSE 8000
-CMD ["sh", "-c", "python -m app.importer > /srv/data/last-import.json && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "mkdir -p /srv/data && ([ -f /srv/data/fixit.sqlite3 ] || python -m app.importer > /srv/data/last-import.json) && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

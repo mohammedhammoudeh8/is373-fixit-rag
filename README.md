@@ -1,6 +1,6 @@
-# Fix-It Desk RAG · IS373 Build
+# Fix-It Desk RAG · IS373
 
-**2. Individual RAG app + technical research** · Mohamad Hammoudeh · Build checkpoint (Dec 1, 2026)
+**2. Individual RAG app + technical research** · Mohamad Hammoudeh · Checked Release (Dec 3, 2026)
 
 **Live app:** https://fixit.mohammedhammoudeh.duckdns.org (on my DigitalOcean droplet behind Traefik/HTTPS)
 **Plan/research record:** https://mohammedhammoudeh8.github.io/is373-rag-research/
@@ -27,8 +27,29 @@ guides/*.md (front matter: id, title, version, author)
   → chunk by heading: Symptoms / Try this first / Steps / When to contact IT  (5 guides → 20 chunks)
   → TF-IDF term vector per chunk, stored in SQLite with source ID + heading
   → question → TF-IDF vector → cosine similarity → top 3 chunks above 0.08
-  → Google Gemini chat completion (gemini-2.5-flash, OpenAI-compatible API) with ONLY those chunks + "answer only from these, cite them, else say you don't know"
+  → Google Gemini chat completion (gemini-3.5-flash-lite, OpenAI-compatible API) with ONLY those chunks + "answer only from these, cite them, else say you don't know"
   → page shows passages (with scores and links) and the answer
+```
+
+## Checked Release (Dec 3) · where each result came from
+
+| Label | What | Where |
+| --- | --- | --- |
+| **[LOCAL]** | Tests run on a development machine: 8 pass, 1 expected failure (synonym limit) | `python -m pytest -v -rx` |
+| **[CI]** | Same tests + importer count + Docker build on every push | [Check workflow runs](../../actions) |
+| **[HOSTED]** | Restart persistence, supported / partly unsupported questions, citation check, repeat import, permissions over the public URL | [`checks-hosted.txt`](checks-hosted.txt), produced by [`scripts/hosted-check.sh`](scripts/hosted-check.sh) on the droplet |
+
+Permission model: the public site is read-only (no import/write routes; [`tests/test_permissions.py`](tests/test_permissions.py)). Importing is only possible from the server shell, which needs my SSH key (key-only login, root and password SSH disabled) and Docker access.
+
+**Version:** see the commit hash at the top of `checks-hosted.txt`; the server runs whatever `git pull` + `docker compose up -d --build` deployed.
+
+## Setup (from scratch on a server with Traefik)
+
+```bash
+git clone https://github.com/mohammedhammoudeh8/is373-fixit-rag.git ~/fixit && cd ~/fixit
+cp .env.example .env && nano .env          # add LLM_API_KEY (Google AI Studio)
+docker compose up -d --build               # imports guides on first start (empty volume), serves on fixit.<domain>
+bash scripts/hosted-check.sh | tee checks-hosted.txt
 ```
 
 ## Changed from the Plan (and why)
