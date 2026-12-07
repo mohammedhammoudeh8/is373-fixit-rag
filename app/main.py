@@ -4,6 +4,7 @@ import json
 import os
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -26,8 +27,14 @@ main{max-width:900px;margin:0 auto;padding:24px 20px 60px}h1{margin:.2em 0}.mute
 .warn{background:#fff4e0;color:#8a5300}input[type=text]{width:100%;padding:12px;font-size:16px;border:1px solid #b9c7d4;border-radius:8px}
 button{margin-top:10px;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:16px;font-weight:600;cursor:pointer}
 pre{white-space:pre-wrap;background:#0f1d2b;color:#e6eef6;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px}
+.steps{white-space:pre-line}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e1e8ee;vertical-align:top}a{color:var(--accent)}
 """
+
+
+def chunk_href(chunk_id: str) -> str:
+    """Chunk IDs contain '#', which a browser would treat as a page fragment, so encode it (#2)."""
+    return "/chunks/" + quote(chunk_id, safe="")
 
 
 def page(title: str, body: str) -> HTMLResponse:
@@ -61,8 +68,8 @@ def ask(question: str = Form(...)):
         "error": None}
     rows = "".join(
         f"""<div class="card"><span class="tag">score {p['score']}</span>
-<strong> <a href="/chunks/{escape(p['chunk_id'])}">{escape(p['chunk_id'])}</a></strong>
-<div class="muted">{escape(p['title'])} · {escape(p['heading'])}</div><p>{escape(p['text'])}</p></div>"""
+<strong> <a href="{chunk_href(p['chunk_id'])}">{escape(p['chunk_id'])}</a></strong>
+<div class="muted">{escape(p['title'])} · {escape(p['heading'])}</div><p class="steps">{escape(p['text'])}</p></div>"""
         for p in passages) or '<p class="card">No passage scored above the threshold.</p>'
     if result["error"]:
         answer = f'<div class="card warn"><strong>Generation unavailable:</strong> {escape(result["error"])}. Retrieval above is real.</div>'
@@ -100,7 +107,7 @@ def source(source_id: str):
         chunks = conn.execute("SELECT chunk_id FROM chunks WHERE source_id=?", (source_id,)).fetchall()
     if s is None:
         raise HTTPException(404)
-    links = " · ".join(f"<a href='/chunks/{escape(c['chunk_id'])}'>{escape(c['chunk_id'])}</a>" for c in chunks)
+    links = " · ".join(f"<a href='{chunk_href(c['chunk_id'])}'>{escape(c['chunk_id'])}</a>" for c in chunks)
     return page(s["title"], f"""<h1>{escape(s['title'])}</h1><p class="muted">{escape(s['source_id'])} · v{escape(s['version'])} ·
 sha256 {escape(s['sha256'][:16])}…</p><p>Stored chunks: {links}</p><pre>{escape(s['raw'])}</pre>""")
 
