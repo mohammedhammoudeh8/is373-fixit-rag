@@ -29,7 +29,8 @@ def generate(question: str, passages: list[dict], history: str | None = None) ->
     context = "\n\n".join(
         f"[{i}] ({p['title']} / {p['heading']})\n{p['text']}" for i, p in enumerate(passages, 1)
     ) or "(no passages found)"
-    earlier = f"Earlier in this conversation:\n{history}\n\n" if history else ""
+    earlier = (f"Earlier in this conversation:\n{history}\n\nIf the user says a step didn't work, don't repeat it. "
+               "Give the next steps from the passages, then tell them when to contact IT.\n\n") if history else ""
     try:
         resp = httpx.post(
             f"{base}/chat/completions",

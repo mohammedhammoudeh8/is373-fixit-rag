@@ -28,7 +28,7 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Stricter "no guide" rule | A match must include a *specific* word (not "office", "time"), and a match on one word must be strong | [`app/rag.py`](app/rag.py) |
 | Numbered citations | The answer says "Restart the printer [1]" and [1] links to the exact stored passage | ask anything on the live app |
 | Confidence label | Strong match / Partial match / Not covered by any guide | answer page |
-| Follow-ups | "That didn't work" keeps the earlier question, and the model gives the remaining steps instead of repeating | answer page |
+| Chat conversation | The home page is a chat. Reply "that didn't work" and it keeps the conversation, pulls that guide's remaining steps and when-to-escalate section, and the model skips what you already tried. Buttons: That fixed it / That didn't work / Draft an IT ticket | `/` · `POST /api/chat` |
 | Draft an IT ticket | Fills in category, priority (High for security/outage words), the user's words and what they already tried. Nothing is stored or sent | `/ticket` |
 | Evaluation page | 42 tuning + 18 held-out questions, scored live against the old method | `/eval` · `python -m eval.run` |
 

@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import Body, FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.llm import generate
@@ -45,6 +45,26 @@ pre{white-space:pre-wrap;background:#0f1d2b;color:#e6eef6;padding:14px;border-ra
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e1e8ee;vertical-align:top;font-size:15px}a{color:var(--accent)}
 .big{font-size:34px;font-weight:900;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}}
+.chat{max-width:760px;margin:0 auto}.log{display:flex;flex-direction:column;gap:12px;padding-bottom:110px}
+.msg{display:flex}.msg.me{justify-content:flex-end}
+.bubble{max-width:88%;background:#fff;border:1px solid #D6E0E9;border-radius:16px 16px 16px 4px;padding:14px 16px}
+.msg.me .bubble{background:var(--ink);color:#fff;border-color:var(--ink);border-radius:16px 16px 4px 16px}
+.bubble .answer{white-space:pre-line;margin-top:8px}.bubble .answer a.cite{font-weight:800;text-decoration:none;background:#E1ECF8;border-radius:5px;padding:0 5px;font-size:.85em}
+.chip{background:#fff;border:1px solid #C9D5DF;border-radius:99px;padding:6px 12px;color:var(--ink);font-size:14.5px;font-weight:500;margin:0;cursor:pointer}
+.chip:hover{border-color:var(--ink)}
+details.srcs{margin-top:12px;border-top:1px solid #E1E8EE;padding-top:8px}details.srcs summary{cursor:pointer;font-weight:700;color:var(--accent)}
+.srcrow{display:flex;gap:10px;margin-top:10px}.srcrow .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
+.srcrow p{margin:4px 0 0;font-size:14.5px}.small{font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:4px}
+.pill{margin:0;background:#fff;color:var(--ink);border:1.5px solid var(--ink);border-radius:99px;padding:7px 14px;font-size:14.5px;font-weight:700;text-decoration:none;cursor:pointer}
+.pill.flag{background:var(--flag);border-color:var(--flag)}.pill.ok{border-color:var(--ok);color:var(--ok)}
+.composer{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding:22px 20px 18px}
+.composer{display:flex;gap:8px;justify-content:center}.composer input{max-width:640px;border-radius:99px;padding:14px 18px;box-shadow:0 8px 24px -14px rgba(15,42,68,.5)}
+.composer button{margin:0;border-radius:99px;padding:0 22px}
+.typing span{display:inline-block;width:8px;height:8px;margin:0 2px;border-radius:50%;background:#9AAABB;animation:blink 1s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.typing span{animation:none}}
+.sr{position:absolute;left:-9999px}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
 """
 
@@ -61,7 +81,7 @@ def chunk_href(chunk_id: str) -> str:
 def page(title: str, body: str) -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} · Fix-It Desk</title>
-<style>{CSS}</style></head><body><header><nav><a href="/">Fix-It Desk</a><a href="/sources">Guides</a>
+<style>{CSS}</style></head><body><header><nav><a href="/">Fix-It Desk</a><a href="/">Chat</a><a href="/sources">Guides</a>
 <a href="/eval">How well it works</a><a href="/import-record">Import record</a><a href="{REPO}">Code</a></nav></header>
 <main>{body}</main></body></html>""")
 
@@ -103,12 +123,53 @@ def ticket_href(question: str, prev: str, passages: list[dict]) -> str:
 def home():
     with connect(DB) as conn:
         n = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
-    chips = "".join(f'<a href="/ask?{urlencode({"question": e})}">{escape(e)}</a>' for e in EXAMPLES)
-    return page("Ask", f"""<span class="tag">IS373 · retrieval-augmented help desk</span>
-<h1>Something broke? Ask Fix-It Desk.</h1>
-<p class="muted">Answers come only from {n} troubleshooting guides I wrote. Every step links to the passage it came from.
-If no guide covers your question, it says so. If the steps don't fix it, it drafts an IT ticket for you.</p>
-<div class="card">{form()}<div class="chips">{chips}</div></div>""")
+    chips = "".join(f'<button type="button" class="chip">{escape(e)}</button>' for e in EXAMPLES)
+    return page("Chat", f"""<div class="chat">
+<div id="log" class="log" aria-live="polite">
+  <div class="msg bot"><div class="bubble"><strong>Hi, I'm Fix-It Desk.</strong> Tell me what's wrong and I'll walk you through it
+  using {n} troubleshooting guides. Every step links to the guide it came from. If it doesn't work, just tell me and we'll try the next thing.
+  <div class="chips">{chips}</div></div></div>
+</div>
+<form id="chatform" class="composer"><label for="msg" class="sr">Message</label>
+<input id="msg" type="text" autocomplete="off" maxlength="300" placeholder="Describe your tech problem..." required>
+<button type="submit">Send</button></form>
+<noscript><div class="card">{form()}</div></noscript>
+</div>
+<script>
+const log=document.getElementById('log'),form=document.getElementById('chatform'),input=document.getElementById('msg');
+let history=[],seen=new Set(),busy=false;
+function el(tag,cls,text){{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}}
+function scroll(){{window.scrollTo({{top:document.body.scrollHeight,behavior:'smooth'}})}}
+function ticketHref(){{const users=history.filter(h=>h.role==='user').map(h=>h.content);
+  const p=new URLSearchParams({{q:users[users.length-1]||'',prev:users.slice(0,-1).join(' / '),chunks:[...seen].join(',')}});return '/ticket?'+p}}
+async function send(text){{
+  if(busy||!text.trim())return;busy=true;input.value='';
+  document.querySelectorAll('.actions').forEach(a=>a.remove());
+  const me=el('div','msg me');me.append(el('div','bubble',text));log.append(me);
+  const wait=el('div','msg bot');const wb=el('div','bubble typing');wb.innerHTML='<span></span><span></span><span></span>';wait.append(wb);log.append(wait);scroll();
+  try{{
+    const r=await fetch('/api/chat',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{message:text,history}})}});
+    if(!r.ok)throw new Error(r.status);const d=await r.json();wait.remove();
+    const m=el('div','msg bot'),b=el('div','bubble');
+    b.append(el('span','badge '+d.confidence.cls,d.confidence.label));
+    const a=el('div','answer');a.innerHTML=d.answer_html;b.append(a);
+    if(d.passages.length){{const det=el('details','srcs');det.append(el('summary',null,'Sources used ('+d.passages.length+')'));
+      d.passages.forEach(p=>{{seen.add(p.chunk_id);const row=el('div','srcrow');const n=el('span','n',String(p.n));
+        const body=el('div');const link=el('a',null,p.title+': '+p.heading);link.href=p.href;
+        body.append(link,el('div','muted small',p.chunk_id+' · score '+p.score),el('p','steps',p.text));row.append(n,body);det.append(row)}});b.append(det)}}
+    m.append(b);log.append(m);
+    const acts=el('div','actions');
+    const no=el('button','pill',"That didn't work");no.type='button';no.onclick=()=>send("That didn't work. What else can I try?");
+    const tk=el('a','pill flag','Draft an IT ticket');tk.href='#';tk.onclick=e=>{{e.preventDefault();location.href=ticketHref()}};
+    const ok=el('button','pill ok','That fixed it');ok.type='button';ok.onclick=()=>{{acts.remove();const t=el('div','msg bot');t.append(el('div','bubble','Glad that worked. Ask me anything else.'));log.append(t);scroll()}};
+    acts.append(ok,no,tk);log.append(acts);
+    history.push({{role:'user',content:text}},{{role:'assistant',content:a.textContent}});
+  }}catch(e){{wait.remove();const m=el('div','msg bot');m.append(el('div','bubble','Something went wrong reaching the server. Try again in a moment.'));log.append(m)}}
+  busy=false;scroll();input.focus();
+}}
+form.onsubmit=e=>{{e.preventDefault();send(input.value)}};
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>send(c.textContent));
+</script>""")
 
 
 def _answer_page(question: str, prev: str) -> HTMLResponse:
@@ -154,6 +215,53 @@ def ask_get(question: str = "", prev: str = ""):
     return _answer_page(question, prev)
 
 
+def _chat_retrieve(message: str, earlier: list[str]) -> list[dict]:
+    """Search the new message on its own first. If it's vague ("that didn't work") or matches
+    weakly, search it together with what the user said earlier in the conversation."""
+    alone = retrieve(DB, message)
+    if (alone and alone[0]["score"] >= STRONG) or not earlier:
+        return alone
+    combined = retrieve(DB, " ".join([message] + earlier[-2:]))
+    if not combined:
+        return alone
+    # Same problem, still not fixed: give the model that guide's remaining steps and
+    # when-to-escalate sections rather than its symptoms again.
+    source = combined[0]["source_id"]
+    order = {"Steps": 0, "When to contact IT": 1, "Try this first": 2}
+    with connect(DB) as conn:
+        rows = conn.execute("SELECT c.chunk_id, c.source_id, c.heading, c.text, s.title FROM chunks c "
+                            "JOIN sources s USING (source_id) WHERE c.source_id=?", (source,)).fetchall()
+    picked = sorted((r for r in rows if r["heading"] in order), key=lambda r: order[r["heading"]])
+    score = combined[0]["score"]
+    return [{**dict(r), "score": score, "matched": combined[0]["matched"]} for r in picked] or combined
+
+
+@app.post("/api/chat")
+def api_chat(payload: dict = Body(...)):
+    message = str(payload.get("message", "")).strip()[:300]
+    history = [h for h in payload.get("history", []) if isinstance(h, dict)][-8:]
+    if not message:
+        raise HTTPException(400, "empty message")
+    earlier = [str(h.get("content", ""))[:300] for h in history if h.get("role") == "user"]
+    passages = _chat_retrieve(message, earlier)
+    convo = "\n".join(f"{'User' if h.get('role') == 'user' else 'Fix-It Desk'}: {str(h.get('content', ''))[:600]}"
+                      for h in history) or None
+    if passages:
+        result = generate(message, passages, history=convo)
+    else:
+        result = {"answer": "I don't have a guide that covers that. You can rephrase it, or draft a ticket and send it to IT.",
+                  "model": "none (no passage passed the retrieval checks, so the model was not called)", "error": None}
+    cls, label = confidence(passages)
+    answer_html = (link_citations(result["answer"], passages) if not result["error"] else
+                   f"I found the guide passages below, but the answer generator is unavailable right now ({escape(result['error'])}).")
+    return {
+        "answer_html": answer_html, "confidence": {"cls": cls, "label": label}, "model": result["model"],
+        "passages": [{"n": i, "chunk_id": p["chunk_id"], "href": chunk_href(p["chunk_id"]), "title": p["title"],
+                      "heading": p["heading"], "text": p["text"], "score": p["score"]}
+                     for i, p in enumerate(passages, 1)],
+    }
+
+
 @app.get("/api/ask")
 def api_ask(q: str, prev: str = ""):
     passages = retrieve(DB, f"{q} {prev}" if prev else q)
@@ -179,7 +287,8 @@ def ticket(q: str = "", prev: str = "", chunks: str = ""):
                        if r["heading"] in ("Steps", "Try this first")) or "- Nothing yet: no guide's steps matched this."
     checked = ", ".join(r["chunk_id"] for r in rows) or "none"
     problem = f"{prev}\nFollow-up: {q}" if prev else q
-    draft = f"""Summary: {q[:90]}
+    first = prev.split(" / ")[0] if prev else q
+    draft = f"""Summary: {first[:90]}
 Category: {category}
 Priority: {priority}
 

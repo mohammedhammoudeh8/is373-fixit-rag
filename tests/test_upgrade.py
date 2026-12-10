@@ -90,3 +90,27 @@ def test_ticket_lists_what_was_tried_and_flags_security(client):
 def test_eval_page_runs(client):
     r = client.get("/eval")
     assert r.status_code == 200 and "held-out" in r.text.lower()
+
+
+def test_chat_follow_up_uses_the_earlier_message(client):
+    history = [{"role": "user", "content": "The printer says offline and nothing prints"},
+               {"role": "assistant", "content": "Restart the printer [1]."}]
+    d = client.post("/api/chat", json={"message": "That didn't work. What else can I try?", "history": history}).json()
+    assert [p["chunk_id"] for p in d["passages"]][:2] == ["FD-PRINT-01#steps", "FD-PRINT-01#when-to-contact-it"]
+    assert "Restart the printer" in client.calls[-1]["history"]      # model sees the conversation
+    assert '<a class="cite"' in d["answer_html"]
+
+
+def test_chat_new_topic_is_not_pulled_back_to_the_old_one(client):
+    history = [{"role": "user", "content": "The printer says offline"}, {"role": "assistant", "content": "..."}]
+    d = client.post("/api/chat", json={"message": "Now there's no sound from my headphones", "history": history}).json()
+    assert d["passages"][0]["chunk_id"].startswith("FD-AUDIO-01")
+
+
+def test_chat_off_topic_skips_the_model(client):
+    d = client.post("/api/chat", json={"message": "When is the office holiday party?", "history": []}).json()
+    assert d["passages"] == [] and d["confidence"]["label"] == "Not covered by any guide" and client.calls == []
+
+
+def test_chat_rejects_empty_message(client):
+    assert client.post("/api/chat", json={"message": "  ", "history": []}).status_code == 400
