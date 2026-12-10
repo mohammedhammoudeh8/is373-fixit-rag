@@ -70,7 +70,7 @@ def generate(question: str, passages: list[dict], history: str | None = None) ->
     context = "\n\n".join(
         f"[{i}] ({p['title']} / {p['heading']})\n{p['text']}" for i, p in enumerate(passages, 1)
     ) or "(no passages found)"
-    earlier = (f"Earlier in this conversation:\n{history}\n\nA short reply like "that didn't work" is about the earlier "
+    earlier = (f"Earlier in this conversation:\n{history}\n\nA short reply like 'that didn\'t work' is about the earlier "
                "problem, and the passages below are for that problem, so answer it. Don't repeat steps already "
                "given: give the next steps from the passages, then tell them when to contact IT and that they "
                "can draft a ticket with the button below.\n\n") if history else ""
