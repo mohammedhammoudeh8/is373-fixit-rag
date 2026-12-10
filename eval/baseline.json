@@ -1,0 +1,5 @@
+{
+  "method": "TF-IDF cosine (v1), run on the same 15 guides before the upgrade",
+  "tuning": {"hit_at_1": 0.886, "hit_at_3": 0.971, "abstain_rate": 0.286},
+  "heldout": {"hit_at_1": 0.8, "hit_at_3": 0.8, "abstain_rate": 0.0}
+}

@@ -1,6 +1,6 @@
 # Fix-It Desk RAG · IS373
 
-**2. Individual RAG app + technical research** · Mohamad Hammoudeh · Checked Release (Dec 3, 2026)
+**2. Individual RAG app + technical research** · Mohamad Hammoudeh · Checked Release (Dec 3, 2026) · **v2 upgrade (Dec 10, 2026)**
 
 **Live app:** https://fixit.mohammedhammoudeh.duckdns.org (on my DigitalOcean droplet behind Traefik/HTTPS)
 **Plan/research record:** https://mohammedhammoudeh8.github.io/is373-rag-research/
@@ -9,7 +9,7 @@
 
 ## What it does
 
-A small-business employee describes a tech problem. The app retrieves the best-matching passages from five troubleshooting guides I wrote, sends **only those passages** to a language model, and shows the passages and the generated answer side by side. If no passage passes the score threshold, the model is not called and the app says it has no guide for that.
+A small-business employee describes a tech problem. The app retrieves the best-matching passages from fifteen troubleshooting guides I wrote, sends **only those passages** to a language model, and shows the passages and the generated answer side by side. If no passage passes the score threshold, the model is not called and the app says it has no guide for that.
 
 | Walkthrough | Where |
 | --- | --- |
@@ -19,14 +19,36 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Passage found + generated answer | live: ask "The printer says offline and nothing prints" |
 | Actual checks | [`tests/test_rag.py`](tests/test_rag.py) · [Check workflow runs](../../actions) |
 
+## v2 upgrade (Dec 10)
+
+| Added | What it does | Where |
+| --- | --- | --- |
+| 10 more guides (15 total, 60 chunks) | VPN, two-step sign-in, Teams calls, OneDrive, phishing, new laptop, monitors/docks, installing apps, sound, crashes | [`guides/`](guides/) |
+| BM25 + IT synonym list | Replaces TF-IDF cosine. "Can't get online" also searches wifi/internet/network; "mic" finds microphone | [`app/rag.py`](app/rag.py) |
+| Stricter "no guide" rule | A match must include a *specific* word (not "office", "time"), and a match on one word must be strong | [`app/rag.py`](app/rag.py) |
+| Numbered citations | The answer says "Restart the printer [1]" and [1] links to the exact stored passage | ask anything on the live app |
+| Confidence label | Strong match / Partial match / Not covered by any guide | answer page |
+| Follow-ups | "That didn't work" keeps the earlier question, and the model gives the remaining steps instead of repeating | answer page |
+| Draft an IT ticket | Fills in category, priority (High for security/outage words), the user's words and what they already tried. Nothing is stored or sent | `/ticket` |
+| Evaluation page | 42 tuning + 18 held-out questions, scored live against the old method | `/eval` · `python -m eval.run` |
+
+**Results** (same 15 guides, old method vs new):
+
+| | Tuning set, before → now | Held-out set, before → now |
+| --- | --- | --- |
+| Right guide first (hit@1) | 89% → 100% | 80% → 80% |
+| Off-topic question gets "no guide" | 29% → 100% | 0% → 67% |
+
+The tuning set was used to build the synonym list and thresholds, so 100% is flattering. The held-out questions were written afterwards and never used for tuning: there the real gain is in refusing off-topic questions, not in finding the right guide. Remaining misses are listed on `/eval` (e.g. "wifi keeps dropping" goes to the printer guide; "request a new desk chair" isn't refused).
+
 ## How it works
 
 ```text
 guides/*.md (front matter: id, title, version, author)
   → python -m app.importer   (trusted command; re-import replaces, never duplicates)
-  → chunk by heading: Symptoms / Try this first / Steps / When to contact IT  (5 guides → 20 chunks)
-  → TF-IDF term vector per chunk, stored in SQLite with source ID + heading
-  → question → TF-IDF vector → cosine similarity → top 3 chunks above 0.08
+  → chunk by heading: Symptoms / Try this first / Steps / When to contact IT  (15 guides → 60 chunks)
+  → term counts + length per chunk, stored in SQLite with source ID + heading (v1 stored TF-IDF vectors)
+  → question + IT synonyms → BM25 → top 3 chunks that pass the score and specific-word checks
   → Google Gemini chat completion (gemini-3.5-flash-lite, OpenAI-compatible API) with ONLY those chunks + "answer only from these, cite them, else say you don't know"
   → page shows passages (with scores and links) and the answer
 ```
@@ -48,7 +70,7 @@ Permission model: the public site is read-only (no import/write routes; [`tests/
 ```bash
 git clone https://github.com/mohammedhammoudeh8/is373-fixit-rag.git ~/fixit && cd ~/fixit
 cp .env.example .env && nano .env          # add LLM_API_KEY (Google AI Studio)
-docker compose up -d --build               # imports guides on first start (empty volume), serves on fixit.<domain>
+docker compose up -d --build               # re-imports the guides on every start, serves on fixit.<domain>
 bash scripts/hosted-check.sh | tee checks-hosted.txt
 ```
 

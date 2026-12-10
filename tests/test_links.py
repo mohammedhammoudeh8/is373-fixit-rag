@@ -17,7 +17,7 @@ def client(tmp_path, monkeypatch):
     db = tmp_path / "t.sqlite3"
     import_guides(GUIDES, db)
     monkeypatch.setattr(main, "DB", db)
-    monkeypatch.setattr(main, "generate", lambda q, p: {"answer": "stub", "model": "stub", "error": None})
+    monkeypatch.setattr(main, "generate", lambda q, p, history=None: {"answer": "stub [1]", "model": "stub", "error": None})
     return TestClient(main.app)
 
 

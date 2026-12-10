@@ -1,0 +1,23 @@
+{
+  "note": "Held-out questions written after the retrieval rules were tuned, and never used to tune them. This is the honest score.",
+  "questions": [
+    {"q": "wifi keeps dropping on my laptop", "expected": "FD-WIFI-01"},
+    {"q": "my password expired this morning", "expected": "FD-PASS-01"},
+    {"q": "print jobs are stuck in the queue", "expected": "FD-PRINT-01"},
+    {"q": "outlook is stuck on working offline", "expected": "FD-MAIL-01"},
+    {"q": "apps keep saying not responding", "expected": "FD-SLOW-01"},
+    {"q": "the vpn connects but I still can't open company sites", "expected": "FD-VPN-01"},
+    {"q": "I lost my phone and can't do two-step sign in", "expected": "FD-MFA-01"},
+    {"q": "people say my audio is muted in teams", "expected": "FD-TEAMS-01"},
+    {"q": "there are duplicate copies of my files with my computer name", "expected": "FD-DRIVE-01"},
+    {"q": "someone emailed an invoice I never asked for with an attachment", "expected": "FD-PHISH-01"},
+    {"q": "how do I move my files to my replacement laptop", "expected": "FD-SETUP-01"},
+    {"q": "monitor shows the wrong resolution", "expected": "FD-MONITOR-01"},
+    {"q": "I need Adobe installed on my computer", "expected": "FD-INSTALL-01"},
+    {"q": "bluetooth headphones connected but silent", "expected": "FD-AUDIO-01"},
+    {"q": "my laptop battery looks swollen", "expected": "FD-BLUESCREEN-01"},
+    {"q": "what time does the office close on Friday?", "expected": null},
+    {"q": "can I bring my dog to work?", "expected": null},
+    {"q": "how do I request a new desk chair?", "expected": null}
+  ]
+}

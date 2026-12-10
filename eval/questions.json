@@ -1,0 +1,173 @@
+{
+ "note": "Test questions written the way coworkers actually ask, with the guide that should come first. expected=null means no guide covers it and the app should say so. The guest Wi-Fi password question isn't here: the Wi-Fi guide is the right thing to retrieve, and refusing to invent a password is the model's job, so it's a demo question, not a retrieval test.",
+ "questions": [
+  {
+   "q": "How do I reset my password?",
+   "expected": "FD-PASS-01"
+  },
+  {
+   "q": "I'm locked out of my account after typing it wrong",
+   "expected": "FD-PASS-01"
+  },
+  {
+   "q": "My laptop won't see the office internet",
+   "expected": "FD-WIFI-01"
+  },
+  {
+   "q": "I can't get online at my desk",
+   "expected": "FD-WIFI-01"
+  },
+  {
+   "q": "The printer says offline and nothing prints",
+   "expected": "FD-PRINT-01"
+  },
+  {
+   "q": "My documents are stuck and won't come out of the printer",
+   "expected": "FD-PRINT-01"
+  },
+  {
+   "q": "Emails aren't coming in and Outlook says disconnected",
+   "expected": "FD-MAIL-01"
+  },
+  {
+   "q": "My messages are stuck in the outbox",
+   "expected": "FD-MAIL-01"
+  },
+  {
+   "q": "My computer is super slow and keeps freezing",
+   "expected": "FD-SLOW-01"
+  },
+  {
+   "q": "Everything is laggy and the fan is loud",
+   "expected": "FD-SLOW-01"
+  },
+  {
+   "q": "VPN keeps failing when I work from home",
+   "expected": "FD-VPN-01"
+  },
+  {
+   "q": "I can't reach the shared drive from home",
+   "expected": "FD-VPN-01"
+  },
+  {
+   "q": "I'm not getting the approval notification on my phone to sign in",
+   "expected": "FD-MFA-01"
+  },
+  {
+   "q": "I got a new phone and my authenticator codes are gone",
+   "expected": "FD-MFA-01"
+  },
+  {
+   "q": "Nobody can hear me on my Teams call",
+   "expected": "FD-TEAMS-01"
+  },
+  {
+   "q": "My webcam is just a black screen in meetings",
+   "expected": "FD-TEAMS-01"
+  },
+  {
+   "q": "My files aren't showing up for my coworkers in OneDrive",
+   "expected": "FD-DRIVE-01"
+  },
+  {
+   "q": "OneDrive says sync paused with a red X",
+   "expected": "FD-DRIVE-01"
+  },
+  {
+   "q": "I got a weird email asking me to buy gift cards",
+   "expected": "FD-PHISH-01"
+  },
+  {
+   "q": "I think I clicked a scam link and typed my password",
+   "expected": "FD-PHISH-01"
+  },
+  {
+   "q": "I just got a new work laptop, how do I set it up?",
+   "expected": "FD-SETUP-01"
+  },
+  {
+   "q": "My second screen says no signal",
+   "expected": "FD-MONITOR-01"
+  },
+  {
+   "q": "The docking station isn't working with my keyboard and mouse",
+   "expected": "FD-MONITOR-01"
+  },
+  {
+   "q": "It asks for an admin password when I try to install a program",
+   "expected": "FD-INSTALL-01"
+  },
+  {
+   "q": "There's no sound coming out of my headphones",
+   "expected": "FD-AUDIO-01"
+  },
+  {
+   "q": "My laptop crashed and showed a blue screen",
+   "expected": "FD-BLUESCREEN-01"
+  },
+  {
+   "q": "My computer won't turn on at all",
+   "expected": "FD-BLUESCREEN-01"
+  },
+  {
+   "q": "I can't log in to anything",
+   "expected": "FD-PASS-01"
+  },
+  {
+   "q": "My screen went blue and the PC rebooted by itself",
+   "expected": "FD-BLUESCREEN-01"
+  },
+  {
+   "q": "My mic isn't working on video calls",
+   "expected": "FD-TEAMS-01"
+  },
+  {
+   "q": "I can't hear anything from my speakers",
+   "expected": "FD-AUDIO-01"
+  },
+  {
+   "q": "Got a sketchy message pretending to be my boss asking for money",
+   "expected": "FD-PHISH-01"
+  },
+  {
+   "q": "Remote access to work won't connect from my house",
+   "expected": "FD-VPN-01"
+  },
+  {
+   "q": "The verification code keeps getting rejected",
+   "expected": "FD-MFA-01"
+  },
+  {
+   "q": "My external display is blank",
+   "expected": "FD-MONITOR-01"
+  },
+  {
+   "q": "What is the best pizza place in Newark?",
+   "expected": null
+  },
+  {
+   "q": "How much vacation time do I have left?",
+   "expected": null
+  },
+  {
+   "q": "Can you approve my expense report?",
+   "expected": null
+  },
+  {
+   "q": "When is the office holiday party?",
+   "expected": null
+  },
+  {
+   "q": "Do I get paid overtime for working Saturday?",
+   "expected": null
+  },
+  {
+   "q": "Who do I talk to about my parking pass?",
+   "expected": null
+  },
+  {
+   "q": "Order more coffee for the break room",
+   "expected": null
+  }
+ ]
+}

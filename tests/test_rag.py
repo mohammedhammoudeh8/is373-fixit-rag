@@ -21,16 +21,16 @@ def top_source(db, q):
     return hits[0]["source_id"] if hits else None
 
 
-def test_import_creates_five_sources_and_heading_chunks(db):
+def test_import_creates_fifteen_sources_and_heading_chunks(db):
     with connect(db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == 5
-        assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 20
+        assert conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == 15
+        assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 60
 
 
 def test_reimport_does_not_duplicate(db):
     import_guides(GUIDES, db)
     with connect(db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 20
+        assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 60
 
 
 @pytest.mark.parametrize("question,expected", [
@@ -43,8 +43,8 @@ def test_evaluation_questions_find_expected_guide(db, question, expected):
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "Known limit of TF-IDF vectors: the question says 'call IT' but the guides say "
-    "'contact IT', so no words overlap. Neural embeddings should fix this (planned)."))
+    "Still a known limit after the BM25 upgrade: 'call IT' maps to 'contact', but one "
+    "shared word is too weak to pass the lone-word rule, so it abstains. Embeddings could fix this."))
 def test_call_it_question_returns_when_to_contact_it_sections(db):
     hits = retrieve(db, "When should I stop and call IT instead of fixing it myself?")
     assert hits and all(h["heading"] == "When to contact IT" for h in hits)

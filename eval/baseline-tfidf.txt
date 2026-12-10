@@ -1,0 +1,49 @@
+{
+  "answerable": 35,
+  "unanswerable": 7,
+  "hit_at_1": 0.886,
+  "hit_at_3": 0.971,
+  "abstain_rate": 0.286
+}
+PASS How do I reset my password?                                  expected=FD-PASS-01 got=['FD-PASS-01', 'FD-PASS-01', 'FD-PASS-01'] top=0.458
+PASS I'm locked out of my account after typing it wrong           expected=FD-PASS-01 got=['FD-PASS-01', 'FD-PASS-01', 'FD-PASS-01'] top=0.385
+PASS My laptop won't see the office internet                      expected=FD-WIFI-01 got=['FD-WIFI-01', 'FD-SETUP-01', 'FD-WIFI-01'] top=0.402
+PASS I can't get online at my desk                                expected=FD-WIFI-01 got=['FD-WIFI-01', 'FD-SETUP-01', 'FD-INSTALL-01'] top=0.186
+PASS The printer says offline and nothing prints                  expected=FD-PRINT-01 got=['FD-PRINT-01', 'FD-PRINT-01', 'FD-PRINT-01'] top=0.665
+PASS My documents are stuck and won't come out of the printer     expected=FD-PRINT-01 got=['FD-PRINT-01', 'FD-PRINT-01', 'FD-PRINT-01'] top=0.446
+PASS Emails aren't coming in and Outlook says disconnected        expected=FD-MAIL-01 got=['FD-MAIL-01', 'FD-MAIL-01', 'FD-MAIL-01'] top=0.644
+PASS My messages are stuck in the outbox                          expected=FD-MAIL-01 got=['FD-MAIL-01', 'FD-MAIL-01', 'FD-INSTALL-01'] top=0.278
+PASS My computer is super slow and keeps freezing                 expected=FD-SLOW-01 got=['FD-SLOW-01', 'FD-SLOW-01', 'FD-SLOW-01'] top=0.388
+PASS Everything is laggy and the fan is loud                      expected=FD-SLOW-01 got=['FD-SLOW-01'] top=0.272
+PASS VPN keeps failing when I work from home                      expected=FD-VPN-01 got=['FD-VPN-01', 'FD-VPN-01', 'FD-VPN-01'] top=0.476
+PASS I can't reach the shared drive from home                     expected=FD-VPN-01 got=['FD-VPN-01', 'FD-VPN-01', 'FD-VPN-01'] top=0.458
+PASS I'm not getting the approval notification on my phone to sig expected=FD-MFA-01 got=['FD-MFA-01', 'FD-MFA-01', 'FD-MFA-01'] top=0.451
+PASS I got a new phone and my authenticator codes are gone        expected=FD-MFA-01 got=['FD-MFA-01', 'FD-MFA-01', 'FD-MFA-01'] top=0.713
+PASS Nobody can hear me on my Teams call                          expected=FD-TEAMS-01 got=['FD-TEAMS-01', 'FD-TEAMS-01', 'FD-TEAMS-01'] top=0.596
+PASS My webcam is just a black screen in meetings                 expected=FD-TEAMS-01 got=['FD-TEAMS-01', 'FD-SETUP-01', 'FD-BLUESCREEN-01'] top=0.184
+PASS My files aren't showing up for my coworkers in OneDrive      expected=FD-DRIVE-01 got=['FD-DRIVE-01', 'FD-DRIVE-01', 'FD-DRIVE-01'] top=0.614
+PASS OneDrive says sync paused with a red X                       expected=FD-DRIVE-01 got=['FD-DRIVE-01', 'FD-DRIVE-01', 'FD-DRIVE-01'] top=0.475
+PASS I got a weird email asking me to buy gift cards              expected=FD-PHISH-01 got=['FD-PHISH-01', 'FD-PHISH-01', 'FD-MAIL-01'] top=0.483
+MISS I think I clicked a scam link and typed my password          expected=FD-PHISH-01 got=['FD-MAIL-01', 'FD-PHISH-01', 'FD-PHISH-01'] top=0.371
+PASS I just got a new work laptop, how do I set it up?            expected=FD-SETUP-01 got=['FD-SETUP-01', 'FD-SETUP-01', 'FD-SETUP-01'] top=0.572
+PASS My second screen says no signal                              expected=FD-MONITOR-01 got=['FD-MONITOR-01', 'FD-BLUESCREEN-01', 'FD-BLUESCREEN-01'] top=0.295
+PASS The docking station isn't working with my keyboard and mouse expected=FD-MONITOR-01 got=['FD-MONITOR-01', 'FD-MONITOR-01', 'FD-MONITOR-01'] top=0.546
+PASS It asks for an admin password when I try to install a progra expected=FD-INSTALL-01 got=['FD-INSTALL-01', 'FD-INSTALL-01', 'FD-INSTALL-01'] top=0.443
+PASS There's no sound coming out of my headphones                 expected=FD-AUDIO-01 got=['FD-AUDIO-01', 'FD-AUDIO-01', 'FD-AUDIO-01'] top=0.595
+PASS My laptop crashed and showed a blue screen                   expected=FD-BLUESCREEN-01 got=['FD-BLUESCREEN-01', 'FD-BLUESCREEN-01', 'FD-BLUESCREEN-01'] top=0.563
+PASS My computer won't turn on at all                             expected=FD-BLUESCREEN-01 got=['FD-BLUESCREEN-01', 'FD-BLUESCREEN-01', 'FD-SLOW-01'] top=0.285
+MISS I can't log in to anything                                   expected=FD-PASS-01 got=['FD-PHISH-01', 'FD-SLOW-01'] top=0.209
+PASS My screen went blue and the PC rebooted by itself            expected=FD-BLUESCREEN-01 got=['FD-BLUESCREEN-01', 'FD-BLUESCREEN-01', 'FD-BLUESCREEN-01'] top=0.602
+PASS My mic isn't working on video calls                          expected=FD-TEAMS-01 got=['FD-TEAMS-01', 'FD-AUDIO-01', 'FD-TEAMS-01'] top=0.342
+MISS I can't hear anything from my speakers                       expected=FD-AUDIO-01 got=['FD-TEAMS-01', 'FD-AUDIO-01', 'FD-AUDIO-01'] top=0.326
+MISS Got a sketchy message pretending to be my boss asking for mo expected=FD-PHISH-01 got=['FD-INSTALL-01', 'FD-PHISH-01', 'FD-MFA-01'] top=0.212
+PASS Remote access to work won't connect from my house            expected=FD-VPN-01 got=['FD-VPN-01', 'FD-VPN-01', 'FD-VPN-01'] top=0.286
+PASS The verification code keeps getting rejected                 expected=FD-MFA-01 got=['FD-MFA-01', 'FD-MFA-01', 'FD-INSTALL-01'] top=0.24
+PASS My external display is blank                                 expected=FD-MONITOR-01 got=['FD-MONITOR-01', 'FD-MONITOR-01'] top=0.168
+PASS What is the best pizza place in Newark?                      expected=None got=[] top=None
+MISS How much vacation time do I have left?                       expected=None got=['FD-SLOW-01', 'FD-PASS-01', 'FD-MFA-01'] top=0.459
+MISS Can you approve my expense report?                           expected=None got=['FD-PHISH-01', 'FD-PHISH-01', 'FD-SLOW-01'] top=0.282
+MISS When is the office holiday party?                            expected=None got=['FD-WIFI-01', 'FD-WIFI-01', 'FD-SETUP-01'] top=0.525
+MISS Do I get paid overtime for working Saturday?                 expected=None got=['FD-SETUP-01', 'FD-INSTALL-01', 'FD-MFA-01'] top=0.323
+PASS Who do I talk to about my parking pass?                      expected=None got=[] top=None
+MISS Order more coffee for the break room                         expected=None got=['FD-BLUESCREEN-01'] top=0.207

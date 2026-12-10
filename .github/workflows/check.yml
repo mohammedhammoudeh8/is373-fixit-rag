@@ -12,8 +12,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python -m pytest -v -rx
-      - name: Importer runs and records 5 sources / 20 chunks
+      - name: Importer runs and records 15 sources / 60 chunks
         run: |
           APP_DB=/tmp/ci.sqlite3 python -m app.importer > import.json
-          python -c "import json;r=json.load(open('import.json'));assert len(r['sources'])==5 and r['total_chunks']==20;print(r['total_chunks'],'chunks')"
+          python -c "import json;r=json.load(open('import.json'));assert len(r['sources'])==15 and r['total_chunks']==60;print(r['total_chunks'],'chunks')"
+      - name: Retrieval scores (tuning + held-out)
+        run: python -m eval.run
       - run: docker build -t fixit-rag .
