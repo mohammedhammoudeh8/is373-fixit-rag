@@ -114,3 +114,23 @@ def test_chat_off_topic_skips_the_model(client):
 
 def test_chat_rejects_empty_message(client):
     assert client.post("/api/chat", json={"message": "  ", "history": []}).status_code == 400
+
+
+def test_ai_ticket_gets_the_whole_conversation(client, monkeypatch):
+    seen = {}
+
+    def fake_ticket(conversation, passages):
+        seen["c"], seen["p"] = conversation, passages
+        return {"text": "Summary: Printer offline after restart\nPriority: Normal - one user", "model": "stub", "error": None}
+    monkeypatch.setattr(main, "write_ticket", fake_ticket)
+    history = [{"role": "user", "content": "The printer says offline"},
+               {"role": "assistant", "content": "Turn it off and on [1]."},
+               {"role": "user", "content": "That didn't work"}]
+    d = client.post("/api/ticket", json={"history": history, "chunks": ["FD-PRINT-01#steps", "bogus#id"]}).json()
+    assert d["ticket"].startswith("Summary:")
+    assert "User: That didn't work" in seen["c"] and "Fix-It Desk: Turn it off" in seen["c"]
+    assert [p["chunk_id"] for p in seen["p"]] == ["FD-PRINT-01#steps"]      # unknown IDs dropped
+
+
+def test_ai_ticket_needs_a_conversation(client):
+    assert client.post("/api/ticket", json={"history": [], "chunks": []}).status_code == 400

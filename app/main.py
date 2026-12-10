@@ -12,7 +12,7 @@ from urllib.parse import quote, urlencode
 from fastapi import Body, FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.llm import generate
+from app.llm import generate, write_ticket
 from app.rag import VERSION, connect, import_guides, retrieve, term_weights
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,7 +160,7 @@ async function send(text){{
     m.append(b);log.append(m);
     const acts=el('div','actions');
     const no=el('button','pill',"That didn't work");no.type='button';no.onclick=()=>send("That didn't work. What else can I try?");
-    const tk=el('a','pill flag','Draft an IT ticket');tk.href='#';tk.onclick=e=>{{e.preventDefault();location.href=ticketHref()}};
+    const tk=el('a','pill flag','Draft an IT ticket');tk.href='#';tk.onclick=e=>{{e.preventDefault();try{{sessionStorage.setItem('fixit-chat',JSON.stringify({{history,chunks:[...seen]}}))}}catch(_){{}}location.href=ticketHref()}};
     const ok=el('button','pill ok','That fixed it');ok.type='button';ok.onclick=()=>{{acts.remove();const t=el('div','msg bot');t.append(el('div','bubble','Glad that worked. Ask me anything else.'));log.append(t);scroll()}};
     acts.append(ok,no,tk);log.append(acts);
     history.push({{role:'user',content:text}},{{role:'assistant',content:a.textContent}});
@@ -262,6 +262,23 @@ def api_chat(payload: dict = Body(...)):
     }
 
 
+@app.post("/api/ticket")
+def api_ticket(payload: dict = Body(...)):
+    """AI-written ticket from the chat. Nothing is stored or sent anywhere."""
+    history = [h for h in payload.get("history", []) if isinstance(h, dict)][-12:]
+    if not any(h.get("role") == "user" for h in history):
+        raise HTTPException(400, "no conversation")
+    ids = [str(c) for c in payload.get("chunks", [])][:8]
+    with connect(DB) as conn:
+        rows = [conn.execute("SELECT c.chunk_id, c.heading, s.title FROM chunks c JOIN sources s USING (source_id) "
+                             "WHERE c.chunk_id=?", (i,)).fetchone() for i in ids]
+    passages = [dict(r) for r in rows if r]
+    convo = "\n".join(f"{'User' if h.get('role') == 'user' else 'Fix-It Desk'}: {str(h.get('content', ''))[:800]}"
+                      for h in history)
+    out = write_ticket(convo, passages)
+    return {"ticket": out["text"], "model": out["model"], "error": out["error"]}
+
+
 @app.get("/api/ask")
 def api_ask(q: str, prev: str = ""):
     passages = retrieve(DB, f"{q} {prev}" if prev else q)
@@ -303,11 +320,23 @@ Device / app: (fill in, e.g. Windows laptop, Outlook)
 When it started: (fill in)
 Best way to reach me: (fill in)"""
     return page("Draft ticket", f"""<h1>Draft IT ticket</h1>
-<p class="muted">Fix-It Desk filled this in from your question and the guides you already went through, so IT doesn't have
-to ask what you tried. Fill in the last three lines, then copy it into your company's help desk.
+<p class="muted">Fix-It Desk writes this from your conversation and the guides you already went through, so IT doesn't have
+to ask what you tried. Fill in the blanks, then copy it into your company's help desk.
 Nothing here is saved or sent anywhere.</p>
-<div class="card"><label for="t"><strong>Ticket</strong></label><textarea id="t">{escape(draft)}</textarea>
+<div class="card"><label for="t"><strong>Ticket</strong></label>
+<p id="aistatus" class="muted" style="font-size:14px;margin:4px 0 8px" role="status">Basic draft. Writing a better one with AI...</p>
+<textarea id="t">{escape(draft)}</textarea>
 <button type="button" id="copy">Copy ticket</button> <span id="done" class="muted" role="status"></span></div>
+<script>
+(async()=>{{const st=document.getElementById('aistatus');let saved=null;
+try{{saved=JSON.parse(sessionStorage.getItem('fixit-chat')||'null')}}catch(e){{}}
+if(!saved||!saved.history||!saved.history.length){{st.textContent='Basic draft from your question. Ask in the chat first to get an AI-written ticket.';return}}
+try{{const r=await fetch('/api/ticket',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(saved)}});
+const d=await r.json();if(!r.ok||d.error||!d.ticket)throw new Error(d.error||r.status);
+document.getElementById('t').value=d.ticket.trim();
+st.textContent='Written by AI ('+d.model+') from your conversation. Check it and fill in the blanks before sending.'}}
+catch(e){{st.textContent='AI drafting is unavailable right now, so this is the basic draft.'}}}})();
+</script>
 <script>document.getElementById('copy').onclick=async()=>{{const t=document.getElementById('t');
 try{{await navigator.clipboard.writeText(t.value);document.getElementById('done').textContent='Copied.'}}
 catch(e){{t.select();document.getElementById('done').textContent='Press Ctrl+C to copy.'}}}}</script>""")

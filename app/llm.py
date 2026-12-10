@@ -20,6 +20,47 @@ SYSTEM = (
 )
 
 
+TICKET_SYSTEM = (
+    "You write IT help desk tickets for employees. Use ONLY the conversation and guide passages given. "
+    "Output plain text with exactly these lines and sections:\n"
+    "Summary: <one line, under 90 characters>\n"
+    "Category: <the matching guide title, or General>\n"
+    "Priority: <Low, Normal or High> - <short reason>\n\n"
+    "What's happening:\n<2-4 sentences in first person, from the user's own words>\n\n"
+    "What I already tried:\n- <each step the assistant suggested that the user said didn't work; if none, say so>\n\n"
+    "Guides checked: <guide IDs>\n\n"
+    "Details IT will need:\n- Device / app: (fill in)\n- When it started: (fill in)\n- Best way to reach me: (fill in)\n"
+    "Rules: High priority only for security problems (clicked a link, entered a password, unknown sign-in), "
+    "anything affecting several people, or hardware that is burning, swollen or wet. Never invent device names, "
+    "error codes, dates or names. Leave '(fill in)' where you don't know."
+)
+
+
+def _chat(system: str, user: str, max_tokens: int = 800) -> dict:
+    key = os.environ.get("LLM_API_KEY")
+    model = os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")
+    base = os.environ.get("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    if not key:
+        return {"text": None, "model": None, "error": "LLM_API_KEY not set on the server"}
+    try:
+        resp = httpx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"},
+                          json={"model": model, "temperature": 0.2, "max_tokens": max_tokens,
+                                "messages": [{"role": "system", "content": system},
+                                             {"role": "user", "content": user}]},
+                          timeout=30)
+    except httpx.HTTPError as e:
+        return {"text": None, "model": model, "error": f"could not reach the model API ({type(e).__name__})"}
+    if resp.status_code != 200:
+        return {"text": None, "model": model, "error": f"model API returned {resp.status_code}: {resp.text[:200]}"}
+    return {"text": resp.json()["choices"][0]["message"]["content"], "model": model, "error": None}
+
+
+def write_ticket(conversation: str, passages: list[dict]) -> dict:
+    """Draft an IT ticket from the chat. Returns {text, model, error}."""
+    guides = "\n".join(f"- {p['chunk_id']} ({p['title']} / {p['heading']})" for p in passages) or "(none)"
+    return _chat(TICKET_SYSTEM, f"Conversation:\n{conversation}\n\nGuide passages that were used:\n{guides}", 600)
+
+
 def generate(question: str, passages: list[dict], history: str | None = None) -> dict:
     key = os.environ.get("LLM_API_KEY")
     model = os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")
