@@ -215,25 +215,38 @@ def ask_get(question: str = "", prev: str = ""):
     return _answer_page(question, prev)
 
 
-def _chat_retrieve(message: str, earlier: list[str]) -> list[dict]:
-    """Search the new message on its own first. If it's vague ("that didn't work") or matches
-    weakly, search it together with what the user said earlier in the conversation."""
-    alone = retrieve(DB, message)
-    if (alone and alone[0]["score"] >= STRONG) or not earlier:
-        return alone
-    combined = retrieve(DB, " ".join([message] + earlier[-2:]))
-    if not combined:
-        return alone
-    # Same problem, still not fixed: give the model that guide's remaining steps and
-    # when-to-escalate sections rather than its symptoms again.
-    source = combined[0]["source_id"]
+FOLLOW_UP = re.compile(r"\b(didn'?t|did not|doesn'?t|does not|still|tried|same|nope|no luck|not work|"
+                       r"isn'?t work|wasn'?t|nothing changed|no change|what else|what now|next)\b", re.I)
+
+
+def _specific_words(text: str) -> set:
+    from app.rag import GENERIC, tokens
+    return {t for t in tokens(text) if t not in GENERIC} - {"tri", "tried", "work", "didnt", "still", "help", "else", "next"}
+
+
+def _remaining_steps(source_id: str, score: float) -> list[dict]:
+    """That guide's steps and when-to-escalate sections: what to try after the first suggestion failed."""
     order = {"Steps": 0, "When to contact IT": 1, "Try this first": 2}
     with connect(DB) as conn:
         rows = conn.execute("SELECT c.chunk_id, c.source_id, c.heading, c.text, s.title FROM chunks c "
-                            "JOIN sources s USING (source_id) WHERE c.source_id=?", (source,)).fetchall()
+                            "JOIN sources s USING (source_id) WHERE c.source_id=?", (source_id,)).fetchall()
     picked = sorted((r for r in rows if r["heading"] in order), key=lambda r: order[r["heading"]])
-    score = combined[0]["score"]
-    return [{**dict(r), "score": score, "matched": combined[0]["matched"]} for r in picked] or combined
+    return [{**dict(r), "score": score, "matched": ["(follow-up)"]} for r in picked]
+
+
+def _chat_retrieve(message: str, earlier: list[str]) -> list[dict]:
+    """A reply like "I tried that, it didn't work" is about the problem already being discussed,
+    so stay on that guide. Anything else is searched on its own, as a new question."""
+    if earlier and (FOLLOW_UP.search(message) and len(_specific_words(message)) <= 2
+                    or not _specific_words(message)):
+        topic = retrieve(DB, " ".join(earlier[-2:]))
+        if topic:
+            return _remaining_steps(topic[0]["source_id"], topic[0]["score"])
+    alone = retrieve(DB, message)
+    if alone or not earlier:
+        return alone
+    combined = retrieve(DB, " ".join([message] + earlier[-2:]))
+    return _remaining_steps(combined[0]["source_id"], combined[0]["score"]) if combined else []
 
 
 @app.post("/api/chat")

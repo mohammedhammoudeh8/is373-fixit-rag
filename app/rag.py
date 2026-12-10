@@ -42,7 +42,6 @@ VERSION = "BM25 with IT synonym expansion (v2)"
 # Everyday phrasing -> words the guides use. Phrases are matched before single words.
 SYNONYMS = {
     "get online": "wifi internet network connect", "call it": "contact", "call the it": "contact",
-    "didnt work": "contact", "still not working": "contact", "doesnt work": "contact",
     "log in": "sign password account", "login": "sign password account",
     "sign in": "sign password account",
     "locked out": "lockout locked password", "remote access": "vpn",

@@ -134,3 +134,20 @@ def test_ai_ticket_gets_the_whole_conversation(client, monkeypatch):
 
 def test_ai_ticket_needs_a_conversation(client):
     assert client.post("/api/ticket", json={"history": [], "chunks": []}).status_code == 400
+
+
+@pytest.mark.parametrize("reply", ["i tried that it didnt work", "nope, still the same", "That didn't work. What else can I try?",
+                                   "still not working", "ok what now"])
+def test_typed_follow_ups_stay_on_the_same_guide(client, reply):
+    history = [{"role": "user", "content": "Nobody can hear me on my Teams call"},
+               {"role": "assistant", "content": "Check that you are not muted [1]."}]
+    d = client.post("/api/chat", json={"message": reply, "history": history}).json()
+    assert {p["chunk_id"].split("#")[0] for p in d["passages"]} == {"FD-TEAMS-01"}
+    assert d["passages"][0]["chunk_id"] == "FD-TEAMS-01#steps"
+
+
+def test_follow_up_that_names_a_new_problem_switches_guides(client):
+    history = [{"role": "user", "content": "Nobody can hear me on my Teams call"}, {"role": "assistant", "content": "..."}]
+    d = client.post("/api/chat", json={"message": "that didn't work, and now my second screen says no signal",
+                                       "history": history}).json()
+    assert d["passages"][0]["chunk_id"].startswith("FD-MONITOR-01")
