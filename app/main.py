@@ -231,14 +231,39 @@ def _chat_retrieve(message: str, earlier: list[str]) -> list[dict]:
     return _remaining_steps(combined[0]["source_id"], combined[0]["score"]) if combined else []
 
 
+IMAGE_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
+MAX_IMAGES, MAX_IMAGE_BYTES = 3, 3_000_000
+
+
+def clean_images(raw) -> list[str]:
+    """Screenshots arrive as data URLs. Accept up to 3 PNG/JPEG/WebP images under ~3 MB each.
+    They're only passed to the model for this turn; nothing is written to disk."""
+    if not raw:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_IMAGES:
+        raise HTTPException(400, f"attach at most {MAX_IMAGES} screenshots")
+    out = []
+    for item in raw:
+        m = IMAGE_RE.match(str(item))
+        if not m:
+            raise HTTPException(400, "screenshots must be PNG, JPEG or WebP images")
+        if len(m.group(2)) * 3 // 4 > MAX_IMAGE_BYTES:
+            raise HTTPException(400, "that screenshot is too large")
+        out.append(str(item))
+    return out
+
+
 def _chat_inputs(payload: dict):
+    images = clean_images(payload.get("images"))
     message = str(payload.get("message", "")).strip()[:1500]
+    if not message and images:
+        message = "Here's a screenshot of the problem. What does it mean and how do I fix it?"
     history = [h for h in payload.get("history", []) if isinstance(h, dict)][-20:]
     if not message:
         raise HTTPException(400, "empty message")
     earlier = [str(h.get("content", ""))[:300] for h in history if h.get("role") == "user"]
     passages = _chat_retrieve(message[:300], earlier)
-    return message, history, passages
+    return message, history, passages, images
 
 
 def _passage_json(passages):
@@ -258,8 +283,8 @@ def answer_label(text: str, passages: list[dict]) -> dict:
 @app.post("/api/chat")
 def api_chat(payload: dict = Body(...)):
     """Full chatbot turn. The whole conversation goes to the model; guide passages ride along when they match."""
-    message, history, passages = _chat_inputs(payload)
-    out = chat_reply(chat_messages(history, message, passages))
+    message, history, passages, images = _chat_inputs(payload)
+    out = chat_reply(chat_messages(history, message, passages, images))
     if out["error"]:
         answer_html = f"Sorry, I can't reach the AI right now ({escape(out['error'])}). The matching guide passages are below."
         label = {"cls": "b-bad", "label": "AI unavailable"}
@@ -276,12 +301,12 @@ def _sse(event: str, data) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def _plain_events(message, history, passages):
+def _plain_events(message, history, passages, images=()):
     """Guides-only chat (the v3 behaviour). Used when the agent is off or the model can't use tools."""
     for p in _passage_json(passages):
         yield _sse("source", {**p, "kind": "guide"})
     text = ""
-    for kind, value in chat_stream(chat_messages(history, message, passages)):
+    for kind, value in chat_stream(chat_messages(history, message, passages, images)):
         if kind == "delta":
             text += value
             yield _sse("delta", value)
@@ -299,16 +324,18 @@ def api_chat_stream(payload: dict = Body(...)):
     """Streams one chat turn as server-sent events: step, source, delta, done (or error).
 
     With the agent on, the model chooses its own tools (guides, web search, reading pages)."""
-    message, history, passages = _chat_inputs(payload)
+    message, history, passages, images = _chat_inputs(payload)
 
     def events():
+        if images:
+            yield _sse("step", f"Looking at your screenshot{'s' if len(images) > 1 else ''}")
         if not AGENT_ON:
-            yield from _plain_events(message, history, passages)
+            yield from _plain_events(message, history, passages, images)
             return
-        for kind, value in agent.run(message, history, lambda q: retrieve(DB, q)):
+        for kind, value in agent.run(message, history, lambda q: retrieve(DB, q), images):
             if kind == "fallback":
                 yield _sse("step", "Answering from your guides only")
-                yield from _plain_events(message, history, passages)
+                yield from _plain_events(message, history, passages, images)
                 return
             if kind == "done":
                 yield _sse("done", {"model": value["model"], "label": value["label"]})

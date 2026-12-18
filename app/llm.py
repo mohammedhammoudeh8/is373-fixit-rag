@@ -100,6 +100,7 @@ def generate(question: str, passages: list[dict], history: str | None = None) ->
 CHAT_SYSTEM = (
     "You are Fix-It Desk, a friendly, patient IT support assistant for employees at a small business. "
     "Talk like a helpful coworker from the help desk: plain words, no jargon unless the user uses it. "
+    "If the user attaches a screenshot, read it carefully: quote the exact error text you see, then help. "
     "You can have a normal back-and-forth conversation, answer general tech questions from your own knowledge, "
     "explain things, and ask a short clarifying question when you need more detail (which device, what error, "
     "what they already tried).\n\n"
@@ -120,7 +121,14 @@ CHAT_SYSTEM = (
 )
 
 
-def chat_messages(history: list[dict], message: str, passages: list[dict]) -> list[dict]:
+def user_content(text: str, images=()):
+    """A user turn: plain text, or text plus screenshots (OpenAI-style image parts)."""
+    if not images:
+        return text
+    return [{"type": "text", "text": text}] + [{"type": "image_url", "image_url": {"url": u}} for u in images]
+
+
+def chat_messages(history: list[dict], message: str, passages: list[dict], images=()) -> list[dict]:
     """System prompt + the whole conversation as real turns + this message with any guide passages."""
     msgs = [{"role": "system", "content": CHAT_SYSTEM}]
     for h in history[-20:]:
@@ -131,7 +139,7 @@ def chat_messages(history: list[dict], message: str, passages: list[dict]) -> li
         ctx = f"Company guide passages that may help (cite by number only if you use them):\n{block}"
     else:
         ctx = "No company guide passage matched this message. Answer from general knowledge if it's safe to, or say you don't know."
-    msgs.append({"role": "user", "content": f"{message}\n\n---\n{ctx}"})
+    msgs.append({"role": "user", "content": user_content(f"{message}\n\n---\n{ctx}", images)})
     return msgs
 
 

@@ -19,6 +19,10 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Passage found + generated answer | live: ask "The printer says offline and nothing prints" |
 | Actual checks | [`tests/test_rag.py`](tests/test_rag.py) · [Check workflow runs](../../actions) |
 
+## Screenshot upload (Dec 18)
+
+Attach up to 3 screenshots per message with the paperclip, Ctrl+V, or drag-and-drop. The browser shrinks them (max 1600px JPEG) before sending, the model reads the error text off the image, and the agent searches the guides or the web using that exact text. The server only accepts PNG/JPEG/WebP data URLs under ~3 MB each, passes them to the model for that one turn, and never writes them to disk (`clean_images` in `app/main.py`; tests in `tests/test_agent.py`). The prompt tells the model not to repeat passwords or codes it sees in a screenshot.
+
 ## v4: an agent that searches beyond the guides (Dec 18)
 
 Fix-It Desk now decides for itself where to look, like a real help desk tech would (`app/agent.py`).

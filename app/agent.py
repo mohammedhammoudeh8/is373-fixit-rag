@@ -20,12 +20,16 @@ from urllib.parse import quote, urlparse
 import httpx
 
 from app import web
+from app.llm import user_content
 
 MAX_ROUNDS = 5
 
 AGENT_SYSTEM = (
     "You are Fix-It Desk, a friendly, patient IT support agent for employees at a small business. "
     "Talk like a helpful coworker from the help desk: plain words, short paragraphs, numbered steps.\n\n"
+    "If the user attaches a screenshot, read it carefully first: quote the exact error message, app and any code you "
+    "see, and use that exact text in your searches. If the screenshot shows a password, code or personal data, "
+    "don't repeat it, and remind them not to share those.\n\n"
     "You have tools. Use them to find real sources before you answer tech questions:\n"
     "- search_guides: the company's own troubleshooting guides. For everyday workplace problems (printers, "
     "Wi-Fi, passwords and lockouts, email, VPN, Teams, OneDrive, phishing, new laptops, monitors, sound, "
@@ -105,14 +109,14 @@ class Turn:
         return src
 
 
-def run(message: str, history: list[dict], search_guides):
+def run(message: str, history: list[dict], search_guides, images=()):
     """Yield (event, data) pairs: step, source, delta, done, error, fallback."""
     turn = Turn()
     msgs = [{"role": "system", "content": AGENT_SYSTEM}]
     for h in history[-20:]:
         msgs.append({"role": "user" if h.get("role") == "user" else "assistant",
                      "content": str(h.get("content", ""))[:2000]})
-    msgs.append({"role": "user", "content": message})
+    msgs.append({"role": "user", "content": user_content(message, images)})
     key, model, _ = _config()
     final = None
     for rnd in range(MAX_ROUNDS + 1):

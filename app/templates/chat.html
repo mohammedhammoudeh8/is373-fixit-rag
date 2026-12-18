@@ -127,6 +127,19 @@ button.cite:hover,button.cite:focus-visible{background:var(--link);color:#fff}
 .send svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .send.stop{background:var(--ink2)}
 .send.stop svg{fill:currentColor;stroke:none;width:12px;height:12px}
+.attach{width:36px;height:36px;border-radius:11px;border:0;background:none;color:var(--ink2);cursor:pointer;display:grid;place-items:center}
+.attach:hover{background:#E9EEF3;color:var(--ink)}
+.attach svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.barleft{display:flex;align-items:center;gap:6px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px 0}
+.thumbs:empty{display:none}
+.thumb{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--line2);background:var(--bg)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(19,41,63,.85);color:#fff;font-size:13px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.box.drag{border-color:var(--link);box-shadow:0 0 0 3px var(--citebg)}
+.uimgs{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:6px}
+.uimgs img{max-width:180px;max-height:130px;border-radius:12px;border:1px solid var(--line2);cursor:zoom-in;display:block}
+.attnote{font-size:12px;color:var(--mute);padding:6px 16px 0}
 .fine{max-width:740px;margin:8px auto 0;text-align:center;font-size:12px;color:var(--mute)}
 
 /* side panel */
@@ -196,13 +209,16 @@ button.cite:hover,button.cite:focus-visible{background:var(--link);color:#fff}
 <form class="composer" id="composer">
   <div class="box">
     <label class="sr" for="msg">Message Fix-It Desk</label>
-    <textarea id="msg" rows="1" maxlength="1500" placeholder="What's going on with your computer?"></textarea>
+    <div class="thumbs" id="thumbs"></div>
+    <textarea id="msg" rows="1" maxlength="1500" placeholder="What's going on with your computer? You can paste a screenshot too."></textarea>
     <div class="boxbar">
-      <span class="hint">Enter to send · Shift+Enter for a new line</span>
+      <span class="barleft"><button class="attach" id="attach" type="button" aria-label="Attach a screenshot" title="Attach a screenshot (or paste / drag one in)"><svg viewBox="0 0 24 24"><path d="M21 12.5l-8.4 8.4a5.5 5.5 0 0 1-7.8-7.8l8.8-8.8a3.7 3.7 0 0 1 5.2 5.2l-8.8 8.8a1.8 1.8 0 0 1-2.6-2.6l8-8"/></svg></button>
+      <span class="hint">Enter to send · Shift+Enter for a new line</span></span>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
       <button class="send" id="send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
     </div>
   </div>
-  <div class="fine">Fix-It Desk can make mistakes. It will never ask for your password.</div>
+  <div class="fine">Fix-It Desk can make mistakes. It will never ask for your password. Screenshots aren't saved on the server.</div>
 </form>
 
 <div class="scrim" id="scrim"></div>
@@ -269,6 +285,9 @@ function botNode(turn,i,last){
   content.addEventListener('click',e=>{const b=e.target.closest('.cite');if(b)openSource(turn.passages[b.dataset.n-1])});
   return {m,tag,content,body,steps};
 }
+function userNode(t){const wrap=el('div','msg');
+  if(t.thumbs&&t.thumbs.length){const ims=el('div','uimgs');t.thumbs.forEach(src=>{const i=el('img');i.src=src;i.alt='Screenshot you attached';i.onclick=()=>openPanel('Your screenshot','<img src="'+src+'" alt="Screenshot" style="width:100%;border-radius:10px;border:1px solid var(--line)">');ims.append(i)});wrap.append(ims)}
+  const row=el('div','user');row.append(el('div','bubble',t.content));wrap.append(row);return wrap}
 function nextSteps(){const n=el('div','next');
   const a=el('button','pill',"That didn't work");a.type='button';a.onclick=()=>send("That didn't work. What else can I try?");
   const b=el('button','pill flag','Draft an IT ticket');b.type='button';b.onclick=openTicket;
@@ -276,23 +295,25 @@ function nextSteps(){const n=el('div','next');
 
 function renderThread(){log.innerHTML='';const c=chat();if(!c)return;
   c.turns.forEach((t,i)=>{const last=i===c.turns.length-1;
-    if(t.role==='user'){const m=el('div','msg user');m.append(el('div','bubble',t.content));log.append(m)}
+    if(t.role==='user'){log.append(userNode(t))}
     else{log.append(botNode(t,i,last).m);if(last)log.append(nextSteps())}});
 }
 function renderAll(){placeComposer();renderSide();renderThread();toBottom(true);input.focus()}
 
-function history(c,upto){return c.turns.slice(0,upto).map(t=>({role:t.role,content:t.content}))}
+function history(c,upto){return c.turns.slice(0,upto).map(t=>({role:t.role,content:t.content+(t.thumbs&&t.thumbs.length?' [screenshot attached]':'')}))}
 function setBusy(b){busy=b;sendBtn.classList.toggle('stop',b);sendBtn.innerHTML=b?ICON.stop:ICON.send;
-  sendBtn.setAttribute('aria-label',b?'Stop generating':'Send message');sendBtn.disabled=!b&&!input.value.trim()}
+  sendBtn.setAttribute('aria-label',b?'Stop generating':'Send message');sendBtn.disabled=!b&&!input.value.trim()&&!pending.length}
 
 async function send(text){
-  text=(text||'').trim();if(busy||!text)return;
+  text=(text||'').trim();if(busy||(!text&&!pending.length))return;
+  const imgs=pending.map(p=>p.full),thumbs=pending.map(p=>p.thumb);pending=[];renderThumbs();
+  if(!text)text="Here's a screenshot of the problem. What does it mean and how do I fix it?";
   let c=chat();if(!c){c={id:'c'+Date.now(),title:text.slice(0,60),turns:[],updated:Date.now()};db.chats.push(c);db.current=c.id}
-  const hist=history(c,c.turns.length);c.turns.push({role:'user',content:text});c.updated=Date.now();save();
+  const hist=history(c,c.turns.length);c.turns.push({role:'user',content:text,thumbs});c.updated=Date.now();save();
   input.value='';grow();placeComposer();renderSide();renderThread();
-  await stream(c,text,hist);
+  await stream(c,text,hist,imgs);
 }
-async function stream(c,text,hist){
+async function stream(c,text,hist,imgs){
   document.querySelectorAll('.next').forEach(x=>x.remove());document.querySelectorAll('.msg.last').forEach(x=>x.classList.remove('last'));
   const turn={role:'assistant',content:'',passages:[],steps:[],done:false};
   const node=botNode(turn,0,false);node.content.innerHTML='<span class="status"><span class="dots"><span></span><span></span><span></span></span>Thinking…</span>';
@@ -301,7 +322,7 @@ async function stream(c,text,hist){
   const addStep=t=>{turn.steps.push(t);node.steps.hidden=false;const ol=node.steps.querySelector('ol');ol.querySelectorAll('li.live').forEach(x=>x.classList.remove('live'));
     ol.append(el('li','live',t));node.steps.querySelector('summary').textContent='Working…';toBottom()};
   try{
-    const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,history:hist}),signal:ctrl.signal});
+    const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,history:hist,images:imgs||[]}),signal:ctrl.signal});
     if(!r.ok||!r.body)throw new Error('the server returned '+r.status);
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='',started=false;
     for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
@@ -356,12 +377,30 @@ $('menu').onclick=()=>{$('side').classList.add('open');$('scrim').classList.add(
 $('scrim').onclick=()=>{closePanel();closeSide()};
 
 /* composer */
-function grow(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,220)+'px';if(!busy)sendBtn.disabled=!input.value.trim()}
+function grow(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,220)+'px';if(!busy)sendBtn.disabled=!input.value.trim()&&!pending.length}
 input.addEventListener('input',grow);
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(input.value)}});
 form.onsubmit=e=>{e.preventDefault();if(busy){ctrl&&ctrl.abort();return}send(input.value)};
 document.querySelectorAll('.card').forEach(b=>b.onclick=()=>send(b.dataset.q));
 $('newchat').onclick=()=>{if(busy)return;db.current=null;save();renderAll();closeSide()};
+/* screenshots: paperclip, paste or drag. Shrunk in the browser before sending. */
+let pending=[];const MAXI=3;
+function shrink(file,max,q){return new Promise((res,rej)=>{if(!/^image\/(png|jpeg|webp)$/.test(file.type))return rej('Only PNG, JPEG or WebP images');
+  const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+    res(cv.toDataURL('image/jpeg',q))};im.onerror=()=>rej('Could not read that image');im.src=fr.result};fr.readAsDataURL(file)})}
+async function addFiles(files){for(const f of files){if(pending.length>=MAXI){flash('You can attach up to '+MAXI+' screenshots');break}
+  try{pending.push({full:await shrink(f,1600,.85),thumb:await shrink(f,320,.7)})}catch(e){flash(String(e))}}renderThumbs();input.focus()}
+function renderThumbs(){const box=$('thumbs');box.innerHTML='';pending.forEach((p,i)=>{const t=el('div','thumb');const im=el('img');im.src=p.thumb;im.alt='Screenshot '+(i+1);
+  const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','Remove screenshot '+(i+1));x.onclick=()=>{pending.splice(i,1);renderThumbs()};t.append(im,x);box.append(t)});grow()}
+function flash(msg){const n=el('div','attnote',msg);$('thumbs').after(n);setTimeout(()=>n.remove(),3500)}
+$('attach').onclick=()=>$('file').click();
+$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+input.addEventListener('paste',e=>{const f=[...(e.clipboardData||{}).items||[]].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);if(f.length){e.preventDefault();addFiles(f)}});
+const box=form.querySelector('.box');
+['dragenter','dragover'].forEach(t=>box.addEventListener(t,e=>{e.preventDefault();box.classList.add('drag')}));
+['dragleave','drop'].forEach(t=>box.addEventListener(t,e=>{e.preventDefault();box.classList.remove('drag')}));
+box.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
 const h=new Date().getHours();$('greet').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+'. What needs fixing?';
 renderAll();
 </script>

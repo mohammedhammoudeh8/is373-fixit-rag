@@ -122,3 +122,36 @@ def test_read_page_rechecks_hostnames_that_resolve_privately(monkeypatch):
 def test_html_to_text_strips_scripts_and_keeps_title():
     title, text = web.html_to_text("<html><title>Fix it</title><script>steal()</script><p>Step one</p><p>Step two</p></html>")
     assert title == "Fix it" and "steal" not in text and "Step one" in text and "Step two" in text
+
+
+PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+       "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+
+def test_screenshot_goes_to_the_model_as_an_image(client, monkeypatch):
+    sent = script(monkeypatch, [{"content": "I can see the error says the printer is offline [1]."}])
+    ev = events(client.post("/api/chat/stream", json={"message": "", "history": [], "images": [PNG]}))
+    user_turn = sent[0]["messages"][-1]["content"]
+    assert isinstance(user_turn, list)
+    assert user_turn[0]["type"] == "text" and "screenshot" in user_turn[0]["text"]
+    assert user_turn[1] == {"type": "image_url", "image_url": {"url": PNG}}
+    assert ev[0] == ("step", "Looking at your screenshot")
+    assert "Quote the exact error message".lower() in sent[0]["messages"][0]["content"].lower()
+
+
+@pytest.mark.parametrize("images,why", [
+    (["data:image/gif;base64,R0lGODlhAQABAAAAACw="], "PNG, JPEG or WebP"),
+    (["https://example.com/x.png"], "PNG, JPEG or WebP"),
+    ([PNG] * 4, "at most 3"),
+    (["data:image/png;base64," + "A" * 4_200_000], "too large"),
+])
+def test_bad_screenshots_are_refused(client, images, why):
+    r = client.post("/api/chat/stream", json={"message": "help", "history": [], "images": images})
+    assert r.status_code == 400 and why in r.json()["detail"]
+
+
+def test_screenshots_are_not_written_to_disk(client, monkeypatch, tmp_path):
+    script(monkeypatch, [{"content": "ok"}])
+    before = {p for p in Path(main.DB).parent.rglob("*")}
+    client.post("/api/chat/stream", json={"message": "see this", "history": [], "images": [PNG]})
+    assert {p for p in Path(main.DB).parent.rglob("*")} == before
