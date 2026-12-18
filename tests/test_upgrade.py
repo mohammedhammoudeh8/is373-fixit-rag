@@ -133,7 +133,7 @@ def test_chat_stream_sends_passages_then_text_then_label(client):
     r = client.post("/api/chat/stream", json={"message": "The printer says offline", "history": []})
     body = r.text
     assert r.headers["content-type"].startswith("text/event-stream")
-    assert body.index("event: meta") < body.index("event: delta") < body.index("event: done")
+    assert body.index("event: source") < body.index("event: delta") < body.index("event: done")
     assert "FD-PRINT-01" in body and "From your company" in body
 
 

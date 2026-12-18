@@ -13,6 +13,7 @@ from fastapi import Body, FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import agent
 from app.llm import chat_messages, chat_reply, chat_stream, generate, write_ticket
 from app.rag import VERSION, connect, import_guides, retrieve, term_weights
 
@@ -268,24 +269,51 @@ def api_chat(payload: dict = Body(...)):
             "passages": _passage_json(passages)}
 
 
+AGENT_ON = os.environ.get("AGENT_MODE", "on").lower() != "off"
+
+
+def _sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _plain_events(message, history, passages):
+    """Guides-only chat (the v3 behaviour). Used when the agent is off or the model can't use tools."""
+    for p in _passage_json(passages):
+        yield _sse("source", {**p, "kind": "guide"})
+    text = ""
+    for kind, value in chat_stream(chat_messages(history, message, passages)):
+        if kind == "delta":
+            text += value
+            yield _sse("delta", value)
+        elif kind == "error":
+            yield _sse("error", value)
+            return
+        else:
+            lab = answer_label(text, passages)
+            yield _sse("done", {"model": value, "label": {"cls": {"b-ok": "ok", "b-warn": "warn"}.get(lab["cls"], lab["cls"]),
+                                                          "label": lab["label"]}})
+
+
 @app.post("/api/chat/stream")
 def api_chat_stream(payload: dict = Body(...)):
-    """Same as /api/chat, but streams the reply as it's written (server-sent events)."""
+    """Streams one chat turn as server-sent events: step, source, delta, done (or error).
+
+    With the agent on, the model chooses its own tools (guides, web search, reading pages)."""
     message, history, passages = _chat_inputs(payload)
-    msgs = chat_messages(history, message, passages)
 
     def events():
-        yield f"event: meta\ndata: {json.dumps({'passages': _passage_json(passages)})}\n\n"
-        text = ""
-        for kind, value in chat_stream(msgs):
-            if kind == "delta":
-                text += value
-                yield f"event: delta\ndata: {json.dumps(value)}\n\n"
-            elif kind == "error":
-                yield f"event: error\ndata: {json.dumps(value)}\n\n"
+        if not AGENT_ON:
+            yield from _plain_events(message, history, passages)
+            return
+        for kind, value in agent.run(message, history, lambda q: retrieve(DB, q)):
+            if kind == "fallback":
+                yield _sse("step", "Answering from your guides only")
+                yield from _plain_events(message, history, passages)
                 return
+            if kind == "done":
+                yield _sse("done", {"model": value["model"], "label": value["label"]})
             else:
-                yield f"event: done\ndata: {json.dumps({'model': value, 'label': answer_label(text, passages)})}\n\n"
+                yield _sse(kind, value)
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

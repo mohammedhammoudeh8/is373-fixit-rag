@@ -19,6 +19,23 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Passage found + generated answer | live: ask "The printer says offline and nothing prints" |
 | Actual checks | [`tests/test_rag.py`](tests/test_rag.py) · [Check workflow runs](../../actions) |
 
+## v4: an agent that searches beyond the guides (Dec 18)
+
+Fix-It Desk now decides for itself where to look, like a real help desk tech would (`app/agent.py`).
+
+| Tool | What it does | Where |
+| --- | --- | --- |
+| `search_guides` | BM25 search over the 15 company guides; used first for everyday workplace problems | `app/rag.py` |
+| `web_search` | Searches the web for anything the guides don't cover: specific apps, error codes, outages, general tech. Uses Tavily if `TAVILY_API_KEY` is set, otherwise Gemini's Google Search grounding with the same key | `app/web.py` |
+| `read_page` | Reads one public web page when a snippet isn't enough | `app/web.py` |
+
+- The model calls tools through OpenAI-style function calling, up to 5 rounds, then must answer.
+- Every guide passage and web page becomes a numbered source for that turn; answers cite them, and replies are labelled *From your company's guides*, *From the web*, both, or *General knowledge, no sources cited*.
+- The chat shows each step live ("Searching the web for...", "Reading support.microsoft.com"), and web sources open in the side panel with a link to the page.
+- **Safety:** web text is passed to the model inside `<untrusted>` tags and the system prompt forbids following instructions in it (prompt-injection defence). `read_page` only fetches public http(s) addresses, resolves the hostname and refuses private, loopback and cloud-metadata IPs, re-checks every redirect, and caps size and time (SSRF defence). Tests: `tests/test_agent.py`.
+- If the model can't use tools or the API fails on the first call, it falls back to the guides-only chat. `AGENT_MODE=off` turns the agent off.
+- The retrieval evaluation (`/eval`) still measures only the guide search; web answers aren't covered by it.
+
 ## v3: full chatbot (Dec 17)
 
 The home page is now a full conversational assistant, like ChatGPT or Claude, instead of a one-question form.
