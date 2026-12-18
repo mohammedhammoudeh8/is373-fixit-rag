@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import agent
+from app import agent, feedback
 from app.llm import chat_messages, chat_reply, chat_stream, generate, write_ticket
 from app.rag import VERSION, connect, import_guides, retrieve, term_weights
 
@@ -343,6 +343,16 @@ def api_chat_stream(payload: dict = Body(...)):
                 yield _sse(kind, value)
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/feedback")
+def api_feedback(payload: dict = Body(...)):
+    """Thumbs up/down on an answer. Anonymous: no IP or browser details are stored."""
+    try:
+        feedback.record(DB, payload)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 @app.post("/api/ticket")

@@ -155,3 +155,29 @@ def test_screenshots_are_not_written_to_disk(client, monkeypatch, tmp_path):
     before = {p for p in Path(main.DB).parent.rglob("*")}
     client.post("/api/chat/stream", json={"message": "see this", "history": [], "images": [PNG]})
     assert {p for p in Path(main.DB).parent.rglob("*")} == before
+
+
+def test_feedback_is_saved_without_identifying_details(client):
+    from app import feedback
+    r = client.post("/api/feedback", json={"rating": -1, "reason": "Didn't fix it", "comment": "still offline",
+                                           "question": "The printer says offline", "answer": "Restart it [1].",
+                                           "label": "From your company's guides (1 guide)", "sources": ["FD-PRINT-01#steps"]},
+                    headers={"X-Forwarded-For": "203.0.113.9", "User-Agent": "TestBrowser/1.0"})
+    assert r.status_code == 200
+    s = feedback.summary(main.DB)
+    assert s["down"] == 1 and s["by_reason"] == [("Didn't fix it", 1)]
+    import sqlite3
+    raw = " ".join(str(v) for row in sqlite3.connect(main.DB).execute("SELECT * FROM feedback") for v in row)
+    assert "203.0.113.9" not in raw and "TestBrowser" not in raw
+
+
+@pytest.mark.parametrize("bad", [{"rating": 5}, {"rating": 1, "reason": "<script>"}, {}])
+def test_feedback_rejects_bad_input(client, bad):
+    assert client.post("/api/feedback", json=bad).status_code == 400
+
+
+def test_feedback_survives_reimporting_guides(client):
+    from app import feedback
+    client.post("/api/feedback", json={"rating": 1})
+    import_guides(GUIDES, main.DB)
+    assert feedback.summary(main.DB)["up"] == 1

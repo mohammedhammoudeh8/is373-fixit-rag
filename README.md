@@ -19,6 +19,12 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Passage found + generated answer | live: ask "The printer says offline and nothing prints" |
 | Actual checks | [`tests/test_rag.py`](tests/test_rag.py) · [Check workflow runs](../../actions) |
 
+## Polish: voice, dark mode, feedback (Dec 18)
+
+- **Voice input:** a mic button uses the browser's built-in speech recognition (Chrome, Edge, Safari) and types as you talk. It's hidden in browsers that don't support it. The audio is handled by the browser, not by this server.
+- **Dark mode:** follows the system setting, with a Light / System / Dark switch in the sidebar (saved in the browser).
+- **👍 / 👎 on answers:** a thumbs down asks what went wrong (didn't fix it, wrong or outdated, hard to follow, didn't answer). Feedback is stored anonymously in its own SQLite table (no IP or browser details) and survives re-imports. Read it on the server with `docker compose exec fixit python -m app.feedback`. Code: `app/feedback.py`, tests in `tests/test_agent.py`.
+
 ## Screenshot upload (Dec 18)
 
 Attach up to 3 screenshots per message with the paperclip, Ctrl+V, or drag-and-drop. The browser shrinks them (max 1600px JPEG) before sending, the model reads the error text off the image, and the agent searches the guides or the web using that exact text. The server only accepts PNG/JPEG/WebP data URLs under ~3 MB each, passes them to the model for that one turn, and never writes them to disk (`clean_images` in `app/main.py`; tests in `tests/test_agent.py`). The prompt tells the model not to repeat passwords or codes it sees in a screenshot.
