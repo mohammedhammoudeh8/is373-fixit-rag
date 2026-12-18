@@ -129,101 +129,24 @@ def ticket_href(question: str, prev: str, passages: list[dict]) -> str:
                                    "chunks": ",".join(p["chunk_id"] for p in passages)})
 
 
+CARDS = [("Printer says offline", "The printer says offline and nothing prints"),
+         ("Can't get online", "I can't get online at my desk"),
+         ("No one can hear me on Teams", "Nobody can hear me on my Teams call"),
+         ("I clicked a sketchy link", "I think I clicked a scam link and typed my password"),
+         ("VPN won't connect", "VPN keeps failing when I work from home"),
+         ("Laptop is really slow", "My laptop is super slow and keeps freezing")]
+CHAT_TEMPLATE = (Path(__file__).resolve().parent / "templates" / "chat.html").read_text(encoding="utf-8")
+
+
 @app.get("/", response_class=HTMLResponse)
 def home():
     with connect(DB) as conn:
         n = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
-    chips = "".join(f'<button type="button" class="chip">{escape(e)}</button>' for e in EXAMPLES)
-    return page("Chat", CHAT_PAGE.replace("{N}", str(n)).replace("{CHIPS}", chips))
+    cards = "".join(f'<button type="button" class="card" data-q="{escape(q)}"><b>{escape(t)}</b>{escape(q)}</button>'
+                    for t, q in CARDS)
+    return HTMLResponse(CHAT_TEMPLATE.replace("{N}", str(n)).replace("{CARDS}", cards))
 
 
-CHAT_PAGE = r"""
-<div class="chat">
-  <div id="empty" class="empty">
-    <h1>What can I help you fix?</h1>
-    <p class="muted">Chat with Fix-It Desk about any tech problem. When one of my {N} company guides covers it,
-    I'll answer from the guide and link the exact passage. Otherwise I'll say it's general advice.</p>
-    <div class="chips">{CHIPS}</div>
-  </div>
-  <div id="log" class="log" aria-live="polite"></div>
-</div>
-<form id="composer" class="composer">
-  <div class="box">
-    <label for="msg" class="sr">Message Fix-It Desk</label>
-    <textarea id="msg" rows="1" maxlength="1500" placeholder="Message Fix-It Desk..." required></textarea>
-    <button id="send" type="submit" aria-label="Send">Send</button>
-  </div>
-  <div class="foot muted">Fix-It Desk can make mistakes. It never needs your password. <button type="button" id="newchat" class="link">New chat</button></div>
-</form>
-<noscript><div class="card">This chat needs JavaScript. You can still <a href="/ask">ask a single question</a>.</div></noscript>
-<script src="/static/marked.min.js"></script>
-<script src="/static/purify.min.js"></script>
-<script>
-const log=document.getElementById('log'),empty=document.getElementById('empty'),form=document.getElementById('composer'),
-      input=document.getElementById('msg'),sendBtn=document.getElementById('send');
-const KEY='fixit-convo-v2';
-let state={turns:[]};   // turns: {role, content, passages?, label?}
-let busy=false;
-try{state=JSON.parse(localStorage.getItem(KEY))||state}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
-function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function md(text,passages){
-  let html=(window.marked&&window.DOMPurify)?DOMPurify.sanitize(marked.parse(text,{breaks:true})):esc(text).replace(/\n/g,'<br>');
-  return html.replace(/\[(\d)\]/g,(m,n)=>{const p=(passages||[])[n-1];return p?`<a class="cite" href="${p.href}" title="${esc(p.chunk_id)}">${n}</a>`:m});
-}
-function history(){return state.turns.map(t=>({role:t.role,content:t.content}))}
-function chunks(){const s=new Set();state.turns.forEach(t=>(t.passages||[]).forEach(p=>s.add(p.chunk_id)));return [...s]}
-function bottom(){window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}
-function userRow(text){const r=el('div','row me');r.append(el('div','bubble',text));log.append(r)}
-function botRow(){const r=el('div','row bot');const av=el('div','av','FD');const body=el('div','body');
-  const label=el('div','label');const content=el('div','content');body.append(label,content);r.append(av,body);log.append(r);return {r,label,content,body}}
-function finish(b,turn,last){
-  b.label.innerHTML='';if(turn.label){b.label.append(el('span','badge '+turn.label.cls,turn.label.label))}
-  if(turn.passages&&turn.passages.length){const d=el('details','srcs');d.append(el('summary',null,'Guide passages checked ('+turn.passages.length+')'));
-    turn.passages.forEach(p=>{const row=el('div','srcrow');const body=el('div');const a=el('a',null,p.title+': '+p.heading);a.href=p.href;
-      body.append(a,el('div','muted small',p.chunk_id+' · score '+p.score),el('p','steps',p.text));row.append(el('span','n',String(p.n)),body);d.append(row)});b.body.append(d)}
-  const acts=el('div','actions');
-  const copy=el('button','pill','Copy');copy.type='button';copy.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(turn.content);copy.textContent='Copied'};
-  acts.append(copy);
-  if(last){const no=el('button','pill',"That didn't work");no.type='button';no.onclick=()=>send("That didn't work. What else can I try?");
-    const tk=el('button','pill flag','Draft an IT ticket');tk.type='button';tk.onclick=()=>{try{sessionStorage.setItem('fixit-chat',JSON.stringify({history:history(),chunks:chunks()}))}catch(e){}
-      const users=state.turns.filter(t=>t.role==='user').map(t=>t.content);
-      location.href='/ticket?'+new URLSearchParams({q:users[users.length-1]||'',prev:users.slice(0,-1).join(' / '),chunks:chunks().join(',')})};
-    acts.append(no,tk)}
-  b.body.append(acts)}
-function render(){log.innerHTML='';empty.hidden=state.turns.length>0;
-  state.turns.forEach((t,i)=>{if(t.role==='user')userRow(t.content);else{const b=botRow();b.content.innerHTML=md(t.content,t.passages);finish(b,t,i===state.turns.length-1)}})}
-async function send(text){
-  text=text.trim();if(busy||!text)return;busy=true;sendBtn.disabled=true;input.value='';grow();
-  document.querySelectorAll('.actions .flag, .actions .pill:not(:first-child)').forEach(x=>x.remove());
-  const hist=history();state.turns.push({role:'user',content:text});save();empty.hidden=true;userRow(text);
-  const b=botRow();b.content.innerHTML='<span class="typing"><span></span><span></span><span></span></span>';bottom();
-  const turn={role:'assistant',content:'',passages:[]};let failed=null;
-  try{
-    const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,history:hist})});
-    if(!r.ok||!r.body)throw new Error('HTTP '+r.status);
-    const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
-    while(true){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});
-      let i;while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);
-        const ev=(chunk.match(/^event: (.*)$/m)||[])[1],data=(chunk.match(/^data: (.*)$/m)||[])[1];if(!ev||data==null)continue;const v=JSON.parse(data);
-        if(ev==='meta')turn.passages=v.passages;
-        else if(ev==='delta'){turn.content+=v;b.content.innerHTML=md(turn.content,turn.passages);bottom()}
-        else if(ev==='done')turn.label=v.label;
-        else if(ev==='error')failed=v}}
-  }catch(e){failed=String(e.message||e)}
-  if(failed&&!turn.content){turn.content="Sorry, I couldn't reach the AI just now ("+failed+"). Try again in a moment.";turn.label={cls:'b-bad',label:'AI unavailable'}}
-  b.content.innerHTML=md(turn.content,turn.passages);state.turns.push(turn);save();finish(b,turn,true);
-  busy=false;sendBtn.disabled=false;input.focus();bottom()}
-function grow(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,180)+'px'}
-input.addEventListener('input',grow);
-input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(input.value)}});
-form.onsubmit=e=>{e.preventDefault();send(input.value)};
-document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>send(c.textContent));
-document.getElementById('newchat').onclick=()=>{state={turns:[]};save();render();input.focus()};
-render();input.focus();
-</script>
-"""
 
 
 def _answer_page(question: str, prev: str) -> HTMLResponse:
