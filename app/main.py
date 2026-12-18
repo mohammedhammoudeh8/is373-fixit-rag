@@ -10,9 +10,10 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import Body, FastAPI, Form, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.llm import generate, write_ticket
+from app.llm import chat_messages, chat_reply, chat_stream, generate, write_ticket
 from app.rag import VERSION, connect, import_guides, retrieve, term_weights
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +21,7 @@ DB = Path(os.environ.get("APP_DB", ROOT / "data" / "fixit.sqlite3"))
 REPO = "https://github.com/mohammedhammoudeh8/is373-fixit-rag"
 STRONG = 0.45
 app = FastAPI(title="Fix-It Desk RAG")
+app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
 
 CSS = """
 :root{--ink:#0F2A44;--paper:#EEF2F6;--accent:#1B5FBF;--muted:#566B7F;--flag:#FFD84D;--ok:#1F7A4D;--warn:#9A6200;--bad:#C2362B}
@@ -45,22 +47,30 @@ pre{white-space:pre-wrap;background:#0f1d2b;color:#e6eef6;padding:14px;border-ra
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e1e8ee;vertical-align:top;font-size:15px}a{color:var(--accent)}
 .big{font-size:34px;font-weight:900;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}}
-.chat{max-width:760px;margin:0 auto}.log{display:flex;flex-direction:column;gap:12px;padding-bottom:110px}
-.msg{display:flex}.msg.me{justify-content:flex-end}
-.bubble{max-width:88%;background:#fff;border:1px solid #D6E0E9;border-radius:16px 16px 16px 4px;padding:14px 16px}
-.msg.me .bubble{background:var(--ink);color:#fff;border-color:var(--ink);border-radius:16px 16px 4px 16px}
-.bubble .answer{white-space:pre-line;margin-top:8px}.bubble .answer a.cite{font-weight:800;text-decoration:none;background:#E1ECF8;border-radius:5px;padding:0 5px;font-size:.85em}
-.chip{background:#fff;border:1px solid #C9D5DF;border-radius:99px;padding:6px 12px;color:var(--ink);font-size:14.5px;font-weight:500;margin:0;cursor:pointer}
+.chat{max-width:780px;margin:0 auto;padding-bottom:150px}
+.empty{text-align:center;padding:9vh 0 20px}.empty h1{font-size:34px}.empty .chips{justify-content:center}
+.log{display:flex;flex-direction:column;gap:22px}
+.row.me{display:flex;justify-content:flex-end}.row.me .bubble{background:#E1E9F1;border-radius:18px;padding:10px 16px;max-width:80%;white-space:pre-wrap}
+.row.bot{display:flex;gap:12px}.av{flex:none;width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--flag);font-weight:900;font-size:12px;display:grid;place-items:center;margin-top:2px}
+.row.bot .body{flex:1;min-width:0}.label{margin-bottom:6px}.label .badge{font-size:12.5px;padding:3px 9px}
+.content{font-size:16.5px;line-height:1.65}.content p{margin:.4em 0}.content ol,.content ul{padding-left:1.4em;margin:.4em 0}.content li{margin:.2em 0}
+.content code{background:#E6ECF2;padding:1px 5px;border-radius:4px;font-size:.92em}.content pre code{background:none;padding:0}
+.content a.cite{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border-radius:5px;background:#DCE8F7;color:var(--accent);font-size:12px;font-weight:800;text-decoration:none;vertical-align:2px;margin-left:2px}
+.chip{background:#fff;border:1px solid #C9D5DF;border-radius:99px;padding:7px 13px;color:var(--ink);font-size:14.5px;font-weight:500;margin:0;cursor:pointer}
 .chip:hover{border-color:var(--ink)}
-details.srcs{margin-top:12px;border-top:1px solid #E1E8EE;padding-top:8px}details.srcs summary{cursor:pointer;font-weight:700;color:var(--accent)}
-.srcrow{display:flex;gap:10px;margin-top:10px}.srcrow .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
-.srcrow p{margin:4px 0 0;font-size:14.5px}.small{font-size:13px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:4px}
-.pill{margin:0;background:#fff;color:var(--ink);border:1.5px solid var(--ink);border-radius:99px;padding:7px 14px;font-size:14.5px;font-weight:700;text-decoration:none;cursor:pointer}
-.pill.flag{background:var(--flag);border-color:var(--flag)}.pill.ok{border-color:var(--ok);color:var(--ok)}
-.composer{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding:22px 20px 18px}
-.composer{display:flex;gap:8px;justify-content:center}.composer input{max-width:640px;border-radius:99px;padding:14px 18px;box-shadow:0 8px 24px -14px rgba(15,42,68,.5)}
-.composer button{margin:0;border-radius:99px;padding:0 22px}
+details.srcs{margin-top:10px;font-size:14.5px}details.srcs summary{cursor:pointer;font-weight:700;color:var(--accent)}
+.srcrow{display:flex;gap:10px;margin-top:10px}.srcrow .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;display:grid;place-items:center;font-size:12px}
+.srcrow p{margin:4px 0 0}.small{font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pill{margin:0;background:#fff;color:var(--ink);border:1px solid #B9C7D4;border-radius:99px;padding:5px 12px;font-size:13.5px;font-weight:600;cursor:pointer}
+.pill:hover{border-color:var(--ink)}.pill.flag{background:var(--flag);border-color:var(--flag)}
+.composer{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--paper) 28%);padding:20px 16px 10px}
+.composer .box{max-width:780px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;background:#fff;border:1px solid #B9C7D4;border-radius:22px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px -18px rgba(15,42,68,.6)}
+.composer textarea{border:0;min-height:0;resize:none;padding:8px 0;font:inherit;font-size:16px;background:transparent;outline:none}
+.composer button#send{margin:0;border-radius:14px;padding:9px 16px}.composer button#send:disabled{opacity:.5}
+.composer .box:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px var(--flag)}
+.composer textarea:focus-visible{outline:none}
+.foot{max-width:780px;margin:6px auto 0;text-align:center;font-size:12.5px}.link{background:none;border:0;color:var(--accent);padding:0;margin:0 0 0 6px;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:underline}
 .typing span{display:inline-block;width:8px;height:8px;margin:0 2px;border-radius:50%;background:#9AAABB;animation:blink 1s infinite}
 .typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
 @keyframes blink{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.typing span{animation:none}}
@@ -124,52 +134,96 @@ def home():
     with connect(DB) as conn:
         n = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
     chips = "".join(f'<button type="button" class="chip">{escape(e)}</button>' for e in EXAMPLES)
-    return page("Chat", f"""<div class="chat">
-<div id="log" class="log" aria-live="polite">
-  <div class="msg bot"><div class="bubble"><strong>Hi, I'm Fix-It Desk.</strong> Tell me what's wrong and I'll walk you through it
-  using {n} troubleshooting guides. Every step links to the guide it came from. If it doesn't work, just tell me and we'll try the next thing.
-  <div class="chips">{chips}</div></div></div>
+    return page("Chat", CHAT_PAGE.replace("{N}", str(n)).replace("{CHIPS}", chips))
+
+
+CHAT_PAGE = r"""
+<div class="chat">
+  <div id="empty" class="empty">
+    <h1>What can I help you fix?</h1>
+    <p class="muted">Chat with Fix-It Desk about any tech problem. When one of my {N} company guides covers it,
+    I'll answer from the guide and link the exact passage. Otherwise I'll say it's general advice.</p>
+    <div class="chips">{CHIPS}</div>
+  </div>
+  <div id="log" class="log" aria-live="polite"></div>
 </div>
-<form id="chatform" class="composer"><label for="msg" class="sr">Message</label>
-<input id="msg" type="text" autocomplete="off" maxlength="300" placeholder="Describe your tech problem..." required>
-<button type="submit">Send</button></form>
-<noscript><div class="card">{form()}</div></noscript>
-</div>
+<form id="composer" class="composer">
+  <div class="box">
+    <label for="msg" class="sr">Message Fix-It Desk</label>
+    <textarea id="msg" rows="1" maxlength="1500" placeholder="Message Fix-It Desk..." required></textarea>
+    <button id="send" type="submit" aria-label="Send">Send</button>
+  </div>
+  <div class="foot muted">Fix-It Desk can make mistakes. It never needs your password. <button type="button" id="newchat" class="link">New chat</button></div>
+</form>
+<noscript><div class="card">This chat needs JavaScript. You can still <a href="/ask">ask a single question</a>.</div></noscript>
+<script src="/static/marked.min.js"></script>
+<script src="/static/purify.min.js"></script>
 <script>
-const log=document.getElementById('log'),form=document.getElementById('chatform'),input=document.getElementById('msg');
-let history=[],seen=new Set(),busy=false;
-function el(tag,cls,text){{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}}
-function scroll(){{window.scrollTo({{top:document.body.scrollHeight,behavior:'smooth'}})}}
-function ticketHref(){{const users=history.filter(h=>h.role==='user').map(h=>h.content);
-  const p=new URLSearchParams({{q:users[users.length-1]||'',prev:users.slice(0,-1).join(' / '),chunks:[...seen].join(',')}});return '/ticket?'+p}}
-async function send(text){{
-  if(busy||!text.trim())return;busy=true;input.value='';
-  document.querySelectorAll('.actions').forEach(a=>a.remove());
-  const me=el('div','msg me');me.append(el('div','bubble',text));log.append(me);
-  const wait=el('div','msg bot');const wb=el('div','bubble typing');wb.innerHTML='<span></span><span></span><span></span>';wait.append(wb);log.append(wait);scroll();
-  try{{
-    const r=await fetch('/api/chat',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{message:text,history}})}});
-    if(!r.ok)throw new Error(r.status);const d=await r.json();wait.remove();
-    const m=el('div','msg bot'),b=el('div','bubble');
-    b.append(el('span','badge '+d.confidence.cls,d.confidence.label));
-    const a=el('div','answer');a.innerHTML=d.answer_html;b.append(a);
-    if(d.passages.length){{const det=el('details','srcs');det.append(el('summary',null,'Sources used ('+d.passages.length+')'));
-      d.passages.forEach(p=>{{seen.add(p.chunk_id);const row=el('div','srcrow');const n=el('span','n',String(p.n));
-        const body=el('div');const link=el('a',null,p.title+': '+p.heading);link.href=p.href;
-        body.append(link,el('div','muted small',p.chunk_id+' · score '+p.score),el('p','steps',p.text));row.append(n,body);det.append(row)}});b.append(det)}}
-    m.append(b);log.append(m);
-    const acts=el('div','actions');
-    const no=el('button','pill',"That didn't work");no.type='button';no.onclick=()=>send("That didn't work. What else can I try?");
-    const tk=el('a','pill flag','Draft an IT ticket');tk.href='#';tk.onclick=e=>{{e.preventDefault();try{{sessionStorage.setItem('fixit-chat',JSON.stringify({{history,chunks:[...seen]}}))}}catch(_){{}}location.href=ticketHref()}};
-    const ok=el('button','pill ok','That fixed it');ok.type='button';ok.onclick=()=>{{acts.remove();const t=el('div','msg bot');t.append(el('div','bubble','Glad that worked. Ask me anything else.'));log.append(t);scroll()}};
-    acts.append(ok,no,tk);log.append(acts);
-    history.push({{role:'user',content:text}},{{role:'assistant',content:a.textContent}});
-  }}catch(e){{wait.remove();const m=el('div','msg bot');m.append(el('div','bubble','Something went wrong reaching the server. Try again in a moment.'));log.append(m)}}
-  busy=false;scroll();input.focus();
-}}
-form.onsubmit=e=>{{e.preventDefault();send(input.value)}};
+const log=document.getElementById('log'),empty=document.getElementById('empty'),form=document.getElementById('composer'),
+      input=document.getElementById('msg'),sendBtn=document.getElementById('send');
+const KEY='fixit-convo-v2';
+let state={turns:[]};   // turns: {role, content, passages?, label?}
+let busy=false;
+try{state=JSON.parse(localStorage.getItem(KEY))||state}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function md(text,passages){
+  let html=(window.marked&&window.DOMPurify)?DOMPurify.sanitize(marked.parse(text,{breaks:true})):esc(text).replace(/\n/g,'<br>');
+  return html.replace(/\[(\d)\]/g,(m,n)=>{const p=(passages||[])[n-1];return p?`<a class="cite" href="${p.href}" title="${esc(p.chunk_id)}">${n}</a>`:m});
+}
+function history(){return state.turns.map(t=>({role:t.role,content:t.content}))}
+function chunks(){const s=new Set();state.turns.forEach(t=>(t.passages||[]).forEach(p=>s.add(p.chunk_id)));return [...s]}
+function bottom(){window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}
+function userRow(text){const r=el('div','row me');r.append(el('div','bubble',text));log.append(r)}
+function botRow(){const r=el('div','row bot');const av=el('div','av','FD');const body=el('div','body');
+  const label=el('div','label');const content=el('div','content');body.append(label,content);r.append(av,body);log.append(r);return {r,label,content,body}}
+function finish(b,turn,last){
+  b.label.innerHTML='';if(turn.label){b.label.append(el('span','badge '+turn.label.cls,turn.label.label))}
+  if(turn.passages&&turn.passages.length){const d=el('details','srcs');d.append(el('summary',null,'Guide passages checked ('+turn.passages.length+')'));
+    turn.passages.forEach(p=>{const row=el('div','srcrow');const body=el('div');const a=el('a',null,p.title+': '+p.heading);a.href=p.href;
+      body.append(a,el('div','muted small',p.chunk_id+' · score '+p.score),el('p','steps',p.text));row.append(el('span','n',String(p.n)),body);d.append(row)});b.body.append(d)}
+  const acts=el('div','actions');
+  const copy=el('button','pill','Copy');copy.type='button';copy.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(turn.content);copy.textContent='Copied'};
+  acts.append(copy);
+  if(last){const no=el('button','pill',"That didn't work");no.type='button';no.onclick=()=>send("That didn't work. What else can I try?");
+    const tk=el('button','pill flag','Draft an IT ticket');tk.type='button';tk.onclick=()=>{try{sessionStorage.setItem('fixit-chat',JSON.stringify({history:history(),chunks:chunks()}))}catch(e){}
+      const users=state.turns.filter(t=>t.role==='user').map(t=>t.content);
+      location.href='/ticket?'+new URLSearchParams({q:users[users.length-1]||'',prev:users.slice(0,-1).join(' / '),chunks:chunks().join(',')})};
+    acts.append(no,tk)}
+  b.body.append(acts)}
+function render(){log.innerHTML='';empty.hidden=state.turns.length>0;
+  state.turns.forEach((t,i)=>{if(t.role==='user')userRow(t.content);else{const b=botRow();b.content.innerHTML=md(t.content,t.passages);finish(b,t,i===state.turns.length-1)}})}
+async function send(text){
+  text=text.trim();if(busy||!text)return;busy=true;sendBtn.disabled=true;input.value='';grow();
+  document.querySelectorAll('.actions .flag, .actions .pill:not(:first-child)').forEach(x=>x.remove());
+  const hist=history();state.turns.push({role:'user',content:text});save();empty.hidden=true;userRow(text);
+  const b=botRow();b.content.innerHTML='<span class="typing"><span></span><span></span><span></span></span>';bottom();
+  const turn={role:'assistant',content:'',passages:[]};let failed=null;
+  try{
+    const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,history:hist})});
+    if(!r.ok||!r.body)throw new Error('HTTP '+r.status);
+    const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
+    while(true){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      let i;while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);
+        const ev=(chunk.match(/^event: (.*)$/m)||[])[1],data=(chunk.match(/^data: (.*)$/m)||[])[1];if(!ev||data==null)continue;const v=JSON.parse(data);
+        if(ev==='meta')turn.passages=v.passages;
+        else if(ev==='delta'){turn.content+=v;b.content.innerHTML=md(turn.content,turn.passages);bottom()}
+        else if(ev==='done')turn.label=v.label;
+        else if(ev==='error')failed=v}}
+  }catch(e){failed=String(e.message||e)}
+  if(failed&&!turn.content){turn.content="Sorry, I couldn't reach the AI just now ("+failed+"). Try again in a moment.";turn.label={cls:'b-bad',label:'AI unavailable'}}
+  b.content.innerHTML=md(turn.content,turn.passages);state.turns.push(turn);save();finish(b,turn,true);
+  busy=false;sendBtn.disabled=false;input.focus();bottom()}
+function grow(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,180)+'px'}
+input.addEventListener('input',grow);
+input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(input.value)}});
+form.onsubmit=e=>{e.preventDefault();send(input.value)};
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>send(c.textContent));
-</script>""")
+document.getElementById('newchat').onclick=()=>{state={turns:[]};save();render();input.focus()};
+render();input.focus();
+</script>
+"""
 
 
 def _answer_page(question: str, prev: str) -> HTMLResponse:
@@ -245,34 +299,72 @@ def _chat_retrieve(message: str, earlier: list[str]) -> list[dict]:
     alone = retrieve(DB, message)
     if alone or not earlier:
         return alone
+    # A message with its own specific words and no guide is a new topic the guides don't cover;
+    # don't drag the old guide back in. Only vague messages lean on the earlier conversation.
+    if _specific_words(message):
+        return []
     combined = retrieve(DB, " ".join([message] + earlier[-2:]))
     return _remaining_steps(combined[0]["source_id"], combined[0]["score"]) if combined else []
 
 
-@app.post("/api/chat")
-def api_chat(payload: dict = Body(...)):
-    message = str(payload.get("message", "")).strip()[:300]
-    history = [h for h in payload.get("history", []) if isinstance(h, dict)][-8:]
+def _chat_inputs(payload: dict):
+    message = str(payload.get("message", "")).strip()[:1500]
+    history = [h for h in payload.get("history", []) if isinstance(h, dict)][-20:]
     if not message:
         raise HTTPException(400, "empty message")
     earlier = [str(h.get("content", ""))[:300] for h in history if h.get("role") == "user"]
-    passages = _chat_retrieve(message, earlier)
-    convo = "\n".join(f"{'User' if h.get('role') == 'user' else 'Fix-It Desk'}: {str(h.get('content', ''))[:600]}"
-                      for h in history) or None
-    if passages:
-        result = generate(message, passages, history=convo)
+    passages = _chat_retrieve(message[:300], earlier)
+    return message, history, passages
+
+
+def _passage_json(passages):
+    return [{"n": i, "chunk_id": p["chunk_id"], "href": chunk_href(p["chunk_id"]), "title": p["title"],
+             "heading": p["heading"], "text": p["text"], "score": p["score"]} for i, p in enumerate(passages, 1)]
+
+
+def answer_label(text: str, passages: list[dict]) -> dict:
+    """Tell the reader where the answer came from."""
+    cited = sorted({int(n) for n in re.findall(r"\[(\d)\]", text or "") if 1 <= int(n) <= len(passages)})
+    if cited:
+        guides = len({passages[n - 1]["source_id"] for n in cited})
+        return {"cls": "b-ok", "label": f"From your company's guides ({guides} guide{'s' if guides > 1 else ''})"}
+    return {"cls": "b-warn", "label": "General knowledge, not from a company guide"}
+
+
+@app.post("/api/chat")
+def api_chat(payload: dict = Body(...)):
+    """Full chatbot turn. The whole conversation goes to the model; guide passages ride along when they match."""
+    message, history, passages = _chat_inputs(payload)
+    out = chat_reply(chat_messages(history, message, passages))
+    if out["error"]:
+        answer_html = f"Sorry, I can't reach the AI right now ({escape(out['error'])}). The matching guide passages are below."
+        label = {"cls": "b-bad", "label": "AI unavailable"}
     else:
-        result = {"answer": "I don't have a guide that covers that. You can rephrase it, or draft a ticket and send it to IT.",
-                  "model": "none (no passage passed the retrieval checks, so the model was not called)", "error": None}
-    cls, label = confidence(passages)
-    answer_html = (link_citations(result["answer"], passages) if not result["error"] else
-                   f"I found the guide passages below, but the answer generator is unavailable right now ({escape(result['error'])}).")
-    return {
-        "answer_html": answer_html, "confidence": {"cls": cls, "label": label}, "model": result["model"],
-        "passages": [{"n": i, "chunk_id": p["chunk_id"], "href": chunk_href(p["chunk_id"]), "title": p["title"],
-                      "heading": p["heading"], "text": p["text"], "score": p["score"]}
-                     for i, p in enumerate(passages, 1)],
-    }
+        answer_html, label = link_citations(out["text"], passages), answer_label(out["text"], passages)
+    return {"answer": out["text"], "answer_html": answer_html, "confidence": label, "model": out["model"],
+            "passages": _passage_json(passages)}
+
+
+@app.post("/api/chat/stream")
+def api_chat_stream(payload: dict = Body(...)):
+    """Same as /api/chat, but streams the reply as it's written (server-sent events)."""
+    message, history, passages = _chat_inputs(payload)
+    msgs = chat_messages(history, message, passages)
+
+    def events():
+        yield f"event: meta\ndata: {json.dumps({'passages': _passage_json(passages)})}\n\n"
+        text = ""
+        for kind, value in chat_stream(msgs):
+            if kind == "delta":
+                text += value
+                yield f"event: delta\ndata: {json.dumps(value)}\n\n"
+            elif kind == "error":
+                yield f"event: error\ndata: {json.dumps(value)}\n\n"
+                return
+            else:
+                yield f"event: done\ndata: {json.dumps({'model': value, 'label': answer_label(text, passages)})}\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/ticket")

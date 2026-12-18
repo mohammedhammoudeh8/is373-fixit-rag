@@ -19,6 +19,16 @@ A small-business employee describes a tech problem. The app retrieves the best-m
 | Passage found + generated answer | live: ask "The printer says offline and nothing prints" |
 | Actual checks | [`tests/test_rag.py`](tests/test_rag.py) · [Check workflow runs](../../actions) |
 
+## v3: full chatbot (Dec 17)
+
+The home page is now a full conversational assistant, like ChatGPT or Claude, instead of a one-question form.
+
+- **Whole conversation goes to the model** as real turns (`app/llm.py: chat_messages`), so you can talk back and forth, ask follow-ups, or change topics.
+- **Retrieval still runs on every message.** Matching guide passages are attached to that turn. When the model uses one it cites it as [1], [2], linked to the stored chunk, and the reply is labelled *From your company's guides*.
+- **When no guide matches**, it can still help from general IT knowledge, but it starts with "General tip (not from your company's guides)", cites nothing, and is labelled *General knowledge, not from a company guide*. It's told never to invent company-specific facts (passwords, Wi-Fi names, people, policies).
+- **Streams the reply as it's written** (`POST /api/chat/stream`, server-sent events), renders markdown (marked + DOMPurify, served locally from `app/static/`), keeps the conversation after a refresh, and has New chat, Copy, That didn't work and Draft an IT ticket.
+- Fixed while testing: an unrelated question after a printer chat ("RAM vs storage") was pulled back to the printer guide. Now a message with its own specific words and no matching guide is treated as a new topic.
+
 ## v2 upgrade (Dec 10)
 
 | Added | What it does | Where |
